@@ -235,6 +235,10 @@ documentsRouter.post(
     let lockToken: string | null = null;
 
     try {
+      if (req.user!.role === 'TEACHER' && !(req.user!.assignedCourseIds ?? []).includes(String(req.headers['x-doc-course-id'] ?? ''))) {
+        sendError(res, 403, 'FORBIDDEN', 'You can upload course documents only for courses assigned by Admin.');
+        return;
+      }
       const parsedMeta = uploadDocumentHeadersSchema.parse({
         title: req.headers['x-doc-title'],
         description: req.headers['x-doc-description'],
@@ -556,6 +560,10 @@ documentsRouter.post(
   requireRole('TEACHER', 'ADMIN'),
   async (req: AuthenticatedRequest, res: Response, next) => {
     try {
+      if (req.user!.role === 'TEACHER' && !(req.user!.assignedCourseIds ?? []).includes(String(req.body?.courseId ?? ''))) {
+        sendError(res, 403, 'FORBIDDEN', 'You can submit course knowledge only for courses assigned by Admin.');
+        return;
+      }
       const parsed = createManualEntrySchema.parse(req.body);
       const now = new Date().toISOString();
       const docId = `doc-man-${crypto.randomUUID()}`;
