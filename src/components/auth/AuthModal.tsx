@@ -582,7 +582,7 @@ export function AuthModal({
               {tab === 'register' && verificationPending && (
                 <div>
                   <label htmlFor="auth-student-otp" className="mb-1.5 block text-[12px] font-semibold text-[#fde68a]">Email verification code</label>
-                  <input id="auth-student-otp" type="text" inputMode="numeric" pattern="\\d{6}" required minLength={6} maxLength={6} disabled={isBusy} autoComplete="one-time-code" value={studentOtp} onChange={(e) => setStudentOtp(e.target.value.replace(/\\D/g, '').slice(0, 6))} placeholder="Enter 6-digit code" className="font-mono-tabular h-11 w-full rounded-[11px] border border-[#f59e0b]/40 bg-[#050811]/90 px-3.5 text-[16px] tracking-[0.35em] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none" />
+                  <input id="auth-student-otp" type="text" inputMode="numeric" pattern="\\d{6}" required minLength={6} maxLength={6} disabled={isBusy} autoComplete="one-time-code" value={studentOtp} onChange={(e) => setStudentOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Enter 6-digit code" className="font-mono-tabular h-11 w-full rounded-[11px] border border-[#f59e0b]/40 bg-[#050811]/90 px-3.5 text-[16px] tracking-[0.35em] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none" />
                   <p className="mt-2 text-[11px] text-[#aeb9cb]">Check your email. The code expires after 10 minutes.</p>
                 </div>
               )}
