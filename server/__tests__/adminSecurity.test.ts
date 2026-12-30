@@ -702,7 +702,7 @@ async function runTests() {
         assert.equal(wrongOtp.status, 400);
         assert.equal((await repo.findUserByEmail(studentEmail))?.accountStatus, 'DEACTIVATED');
 
-        const verifiedStudent = await reqJson<{ user: { id: string; role: string; accountStatus: string } }>(
+        const verifiedStudent = await reqJson<{ token: string; user: { id: string; role: string; accountStatus: string } }>(
           baseUrl,
           '/auth/verify-student-email',
           {
@@ -785,9 +785,25 @@ async function runTests() {
       assert.equal(teaLogin.status, 200);
       teacherToken = teaLogin.body.data!.token;
 
-      // Student & Teacher blocked from Admin management endpoints
-      for (const tok of [teacherToken]) {
-        const inv = await reqJson(
+      // Student & Teacher must not read Admin roster/account governance data.
+      for (const tok of [teacherToken, verifiedStudent.body.data!.token]) {
+        const usersBlocked = await reqJson(
+          baseUrl,
+          '/admin/users',
+          { headers: { Authorization: `Bearer ${tok}` } },
+          '10.10.0.8',
+        );
+        assert.equal(usersBlocked.status, 403);
+
+        const rosterBlocked = await reqJson(
+          baseUrl,
+          '/admin/student-roster',
+          { headers: { Authorization: `Bearer ${tok}` } },
+          '10.10.0.8',
+        );
+        assert.equal(rosterBlocked.status, 403);
+
+        const inviteBlocked = await reqJson(
           baseUrl,
           '/admin/admins/invite',
           {
@@ -797,7 +813,7 @@ async function runTests() {
           },
           '10.10.0.8',
         );
-        assert.equal(inv.status, 403);
+        assert.equal(inviteBlocked.status, 403);
       }
 
       // Direct elevation of Teacher to ADMIN is blocked
