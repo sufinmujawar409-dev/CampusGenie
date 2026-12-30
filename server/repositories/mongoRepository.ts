@@ -836,6 +836,19 @@ export class MongoRepository implements CampusGenieRepository {
     return this.assembleDocument(meta);
   }
 
+  async updateDocumentCourseScope(documentId: string, courseId: string, updatedAt: string): Promise<DocumentEntity | null> {
+    const result = await this.col<DocumentMetaDoc>('documents').updateOne(
+      { _id: documentId, collegeId: COLLEGE_ID },
+      { $set: { courseId, updatedAt } },
+    );
+    if (result.matchedCount === 0) return null;
+    await this.col<DocumentChunkEntity>('documentChunks').updateMany(
+      { collegeId: COLLEGE_ID, documentId },
+      { $set: { courseId, updatedAt } },
+    );
+    return this.findDocumentById(documentId);
+  }
+
   async findActiveDocumentByChecksum(checksumSha256: string): Promise<DocumentEntity | null> {
     const version = await this.col<DocumentVersionDoc>('documentVersions').findOne({
       collegeId: COLLEGE_ID,
