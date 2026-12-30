@@ -263,6 +263,8 @@ export interface DocumentEntity {
   title: string;
   description: string;
   documentType: KnowledgeCategory | 'Handbook' | 'Syllabus' | 'Exam Notice' | 'Calendar' | 'Announcement' | 'Other';
+  /** Academic Hub course ID; null/ALL means common college-wide information. */
+  courseId?: string | null;
   sourceType?: DocumentSourceType;
   submittedBy: string;
   approvalStatus: DocumentApprovalStatus;
@@ -285,6 +287,8 @@ export interface DocumentChunkEntity {
   versionNumber: number;
   documentTitle: string;
   documentType: DocumentEntity['documentType'];
+  /** Copied from the parent document during indexing; ALL means college-wide. */
+  courseId?: string | null;
   sourceType: DocumentSourceType;
   pageNumber: number | null;
   sectionTitle: string | null;
