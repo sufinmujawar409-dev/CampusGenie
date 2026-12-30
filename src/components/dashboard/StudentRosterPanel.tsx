@@ -121,7 +121,8 @@ async function readZipEntry(buffer: ArrayBuffer, name: string): Promise<Uint8Arr
       const compressed = bytes.slice(dataStart, dataStart + compressedSize);
       if (method === 0) return compressed;
       if (method !== 8) throw new Error('This Excel workbook uses an unsupported compression method.');
-      const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw' as CompressionFormat));
+      const compressedBuffer = compressed.buffer.slice(compressed.byteOffset, compressed.byteOffset + compressed.byteLength) as ArrayBuffer;
+      const stream = new Blob([compressedBuffer]).stream().pipeThrough(new DecompressionStream('deflate-raw' as CompressionFormat));
       return new Uint8Array(await new Response(stream).arrayBuffer());
     }
     cursor += 46 + nameLength + extraLength + commentLength;
@@ -208,7 +209,10 @@ function buildStoredZip(files: Array<{ name: string; content: string }>): Blob {
   w32(ev, 0, 0x06054b50); w16(ev, 4, 0); w16(ev, 6, 0);
   w16(ev, 8, files.length); w16(ev, 10, files.length);
   w32(ev, 12, centralSize); w32(ev, 16, localOffset); w16(ev, 20, 0);
-  return new Blob([...localParts, ...centralParts, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const zipParts = [...localParts, ...centralParts, end].map((part) =>
+    part.buffer.slice(part.byteOffset, part.byteOffset + part.byteLength) as ArrayBuffer,
+  );
+  return new Blob(zipParts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 
 function downloadBlob(blob: Blob, fileName: string) {
