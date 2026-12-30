@@ -609,8 +609,6 @@ adminRouter.post(
         return;
       }
 
-      // Uploaded PDFs require a CLEAN malware scan before approval.
-
       if (
         currentVersion.processingState &&
         currentVersion.processingState !== 'PENDING_APPROVAL'
