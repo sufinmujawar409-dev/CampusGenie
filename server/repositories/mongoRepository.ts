@@ -407,7 +407,10 @@ export class MongoRepository implements CampusGenieRepository {
         purpose: 'STUDENT_EMAIL_VERIFY',
         usedAt: null,
         resendCount: { $lt: maxResends },
-        lastSentAt: { $lte: cutoff.toISOString() },
+        $or: [
+          { lastSentAt: { $lte: cutoff.toISOString() } },
+          { lastSentAt: { $exists: false }, createdAt: { $lte: cutoff.toISOString() } },
+        ],
       },
       { $set: { usedAt: now, lastSentAt: now }, $inc: { resendCount: 1 } },
     );
