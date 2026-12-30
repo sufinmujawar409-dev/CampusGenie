@@ -85,6 +85,8 @@ export interface CampusGenieRepository {
   // Admin setup / email-verification / invite / passcode-reset tokens (atomic single-use)
   saveAdminSetupToken(record: AdminSetupTokenEntity): Promise<void>;
   findAdminSetupTokenByHash(hash: string): Promise<AdminSetupTokenEntity | null>;
+  findLatestStudentEmailOtp(email: string): Promise<AdminSetupTokenEntity | null>;
+  incrementStudentEmailOtpAttempts(hash: string, maxAttempts: number): Promise<number | null>;
   markAdminSetupTokenVerified(hash: string, verifiedAt: string): Promise<AdminSetupTokenEntity | null>;
   consumeAdminSetupToken(
     hash: string,
