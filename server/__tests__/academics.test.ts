@@ -143,6 +143,29 @@ async function main() {
     });
     assert.equal(dupCourse.status, 409, 'Duplicate course code must return 409');
     console.log('  OK [5]: Course activation & duplicate code guard (409).');
+    // 5B. Admin-controlled teacher course assignment
+    const assignTeacher = await api(
+      baseUrl,
+      'PUT',
+      `/academics/teachers/${teacher.user.id}/courses`,
+      admin.token,
+      { courseIds: [bca.id] },
+    );
+    assert.equal(assignTeacher.status, 200, 'Admin should be able to assign a teacher to an active course');
+    const teacherCourses = await api(baseUrl, 'GET', '/academics/my-teaching-courses', teacher.token);
+    assert.equal(teacherCourses.status, 200);
+    assert.deepEqual(
+      teacherCourses.json?.data.courses.map((course: { id: string }) => course.id),
+      [bca.id],
+      'Teacher should receive only courses assigned by Admin',
+    );
+    assert.equal(
+      (await api(baseUrl, 'PUT', `/academics/teachers/${teacher.user.id}/courses`, teacher.token, { courseIds: [bcom.id] })).status,
+      403,
+      'Teacher must not change their own course assignments',
+    );
+    console.log('  OK [5B]: Admin-only teacher course assignment and teacher scope verified.');
+
 
     // 6. Semester CRUD & duplicate prevention
     const sem1Res = await api(baseUrl, 'POST', `/academics/courses/${bca.id}/semesters`, admin.token, {
