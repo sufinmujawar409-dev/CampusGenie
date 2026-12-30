@@ -551,6 +551,11 @@ export function AdminDashboard({
         </div>
       )}
 
+      {/* Full-width student roster is placed before the governance cards to avoid a large dead area above it. */}
+      <div className="mb-6 w-full">
+        <StudentRosterPanel courses={academicCourses} enabled={isLiveAdmin} />
+      </div>
+
       {/* System Overview Metrics */}
       <section
         aria-label="System governance overview"
@@ -1053,10 +1058,6 @@ export function AdminDashboard({
         </div>
       </div>
 
-      {/* Full-width roster workspace uses the space below the governance columns. */}
-      <div className="mt-5 w-full">
-        <StudentRosterPanel courses={academicCourses} enabled={isLiveAdmin} />
-      </div>
         </>
       )}
     </div>
