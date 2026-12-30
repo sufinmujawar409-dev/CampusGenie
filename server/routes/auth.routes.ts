@@ -592,6 +592,7 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
     await repo.saveAdminSetupToken({
       tokenHash: crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex'), purpose: 'STUDENT_EMAIL_VERIFY',
       email, userId: user.id, invitedBy: null, createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
+      failedAttempts: 0, resendCount: 0, lastSentAt: now,
     });
     await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
     await recordAudit({
