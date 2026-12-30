@@ -26,6 +26,7 @@ import { apiClient, ApiError, PublicUser } from '../../utils/apiClient';
 import { formatFileSize } from '../../utils/pdfValidation';
 import { AdminResearchCenter } from './AdminResearchCenter';
 import { AdminSecurityPanel } from './AdminSecurityPanel';
+import { StudentRosterPanel } from './StudentRosterPanel';
 
 interface BackendPendingDoc {
   id: string;
@@ -926,6 +927,8 @@ export function AdminDashboard({
               </div>
             )}
           </section>
+
+          <StudentRosterPanel courses={academicCourses} enabled={isLiveAdmin} />
 
           {/* Legacy document course classification */}
           <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
