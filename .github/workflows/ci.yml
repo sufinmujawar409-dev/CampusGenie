@@ -24,5 +24,7 @@ jobs:
         run: npm install
       - name: TypeScript check
         run: npm run lint
+      - name: Security and authentication tests
+        run: npm run test:security
       - name: Production build
         run: npm run build
