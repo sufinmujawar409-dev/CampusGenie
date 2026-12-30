@@ -169,6 +169,8 @@ export interface RagRetrievalOptions {
   topK?: number;
   minSimilarity?: number;
   documentTypes?: Array<DocumentEntity['documentType']>;
+  /** Empty means no course access; ALL is passed explicitly for common college information. */
+  courseIds?: string[];
 }
 
 export interface RagRetrievalService {
