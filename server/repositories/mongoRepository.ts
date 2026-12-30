@@ -39,6 +39,7 @@ import {
   UsageLimitsEntity,
   UserEntity,
   StudentRosterRecord,
+  SyllabusVersionEntity,
 } from '../types/domain';
 import { escapeRegex } from '../utils/security';
 import { CampusGenieRepository, DuplicateResourceError } from './interfaces';
@@ -1645,6 +1646,51 @@ export class MongoRepository implements CampusGenieRepository {
       ...rest,
     });
     return { ...req };
+  }
+
+  // AI Syllabus Import — immutable semester-version history
+  async listSyllabusVersions(filters?: {
+    courseId?: string;
+    semesterNumber?: number;
+    documentId?: string;
+  }): Promise<SyllabusVersionEntity[]> {
+    const query: Record<string, unknown> = { collegeId: COLLEGE_ID };
+    if (filters?.courseId) query.courseId = filters.courseId;
+    if (filters?.semesterNumber !== undefined) query.semesterNumber = filters.semesterNumber;
+    if (filters?.documentId) query.documentId = filters.documentId;
+    const docs = await this.col<WithStringId<SyllabusVersionEntity>>('syllabusVersions')
+      .find(query)
+      .sort({ semesterNumber: 1, versionNumber: -1, createdAt: -1 })
+      .toArray();
+    return docs.map(({ _id, ...rest }) => ({ id: _id, ...rest }));
+  }
+
+  async createSyllabusVersion(version: SyllabusVersionEntity): Promise<SyllabusVersionEntity> {
+    const { id, ...rest } = version;
+    try {
+      await this.col<WithStringId<SyllabusVersionEntity>>('syllabusVersions').insertOne({
+        _id: id,
+        ...rest,
+      });
+    } catch (err) {
+      if (isDuplicateKeyError(err)) {
+        throw new DuplicateResourceError('Syllabus version record already exists.');
+      }
+      throw err;
+    }
+    return { ...version, semester: JSON.parse(JSON.stringify(version.semester)) as SyllabusVersionEntity['semester'] };
+  }
+
+  async updateSyllabusVersion(id: string, patch: Partial<SyllabusVersionEntity>): Promise<SyllabusVersionEntity | null> {
+    const { id: _ignoredId, collegeId: _ignoredCollege, ...safePatch } = patch;
+    const updated = await this.col<WithStringId<SyllabusVersionEntity>>('syllabusVersions').findOneAndUpdate(
+      { _id: id, collegeId: COLLEGE_ID },
+      { $set: safePatch },
+      { returnDocument: 'after' },
+    );
+    if (!updated) return null;
+    const { _id, ...rest } = updated;
+    return { id: _id, ...rest };
   }
 
   // Academic Hub — Courses
