@@ -89,6 +89,7 @@ export function AuthModal({
     clearSessionError,
     login,
     register,
+    verifyStudentEmail,
     logout,
     forgotPassword,
     resetPassword,
@@ -97,6 +98,10 @@ export function AuthModal({
   const [tab, setTab] = useState<AuthTab>(initialTab);
   const [loginRole, setLoginRole] = useState<LoginRoleTab>('STUDENT');
   const [name, setName] = useState('');
+  const [collegeStudentId, setCollegeStudentId] = useState('');
+  const [courseCode, setCourseCode] = useState<'BCA' | 'BBA' | 'BCOM'>('BCA');
+  const [studentOtp, setStudentOtp] = useState('');
+  const [verificationPending, setVerificationPending] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -113,6 +118,10 @@ export function AuthModal({
     setTab(initialTab);
     setLoginRole('STUDENT');
     setName('');
+    setCollegeStudentId('');
+    setCourseCode('BCA');
+    setStudentOtp('');
+    setVerificationPending(false);
     setEmail('');
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -220,33 +229,46 @@ export function AuthModal({
     }
 
     if (tab === 'register') {
-      if (trimmedName.length < 2 || trimmedName.length > 80) {
-        setErrorMessage('Full name must be between 2 and 80 characters.');
-        return;
-      }
-      if (!EMAIL_PATTERN.test(trimmedEmail) || trimmedEmail.length > 160) {
-        setErrorMessage('Please enter a valid email address.');
-        return;
-      }
-      if (password.length < 8 || password.length > 128) {
-        setErrorMessage('Password must be between 8 and 128 characters.');
-        return;
-      }
-
       setSubmitting(true);
       try {
-        const verifiedUser = await register(trimmedName, trimmedEmail, password);
-        setPassword('');
-        setName('');
-        setShowPassword(false);
-        onNotify(`Student account created for ${verifiedUser.name}.`);
-        if (onAuthSuccess) {
-          onAuthSuccess(verifiedUser);
-        } else {
-          onClose();
+        if (verificationPending) {
+          if (!/^\\d{6}$/.test(studentOtp)) {
+            setErrorMessage('Enter the 6-digit code sent to your email.');
+            return;
+          }
+          const verifiedUser = await verifyStudentEmail(trimmedEmail, studentOtp);
+          setPassword('');
+          setStudentOtp('');
+          setName('');
+          setCollegeStudentId('');
+          setVerificationPending(false);
+          setShowPassword(false);
+          onNotify(`Student account activated for ${verifiedUser.name}.`);
+          if (onAuthSuccess) onAuthSuccess(verifiedUser);
+          else onClose();
+          return;
         }
-      } catch (err) {
+        if (trimmedName.length < 2 || trimmedName.length > 80) {
+          setErrorMessage('Full name must be between 2 and 80 characters.');
+          return;
+        }
+        if (!EMAIL_PATTERN.test(trimmedEmail) || trimmedEmail.length > 160) {
+          setErrorMessage('Please enter a valid email address.');
+          return;
+        }
+        if (collegeStudentId.trim().length < 2) {
+          setErrorMessage('Enter your college ID or roll number.');
+          return;
+        }
+        if (password.length < 8 || password.length > 128) {
+          setErrorMessage('Password must be between 8 and 128 characters.');
+          return;
+        }
+        const result = await register(trimmedName, trimmedEmail, password, collegeStudentId, courseCode);
+        setVerificationPending(result.verificationRequired);
+        setSuccessMessage('A 6-digit verification code has been sent to your email. Enter it below to activate your account.');
         setPassword('');
+      } catch (err) {
         setErrorMessage(formatAuthError(err));
       } finally {
         setSubmitting(false);
@@ -539,33 +561,29 @@ export function AuthModal({
               noValidate
               className="cg-enter space-y-3.5 text-sm"
             >
-              {tab === 'register' && (
-                <div>
-                  <label
-                    htmlFor="auth-name"
-                    className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]"
-                  >
-                    Full name
-                  </label>
-                  <div className="relative">
-                    <User
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7f8ca3]"
-                    />
-                    <input
-                      id="auth-name"
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={80}
-                      disabled={isBusy}
-                      autoComplete="name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Your full name"
-                      className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 pl-10 pr-3.5 text-[13.5px] text-white placeholder:text-[#78849b] transition-colors focus:border-[#f59e0b]/75 focus:outline-none disabled:opacity-60"
-                    />
+              {tab === 'register' && !verificationPending && (
+                <>
+                  <div>
+                    <label htmlFor="auth-name" className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]">Full name</label>
+                    <input id="auth-name" type="text" required minLength={2} maxLength={80} disabled={isBusy} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 px-3.5 text-[13.5px] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none disabled:opacity-60" />
                   </div>
+                  <div>
+                    <label htmlFor="auth-college-id" className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]">College ID / Roll number</label>
+                    <input id="auth-college-id" type="text" required maxLength={40} disabled={isBusy} value={collegeStudentId} onChange={(e) => setCollegeStudentId(e.target.value)} placeholder="Enter your college ID" className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 px-3.5 text-[13.5px] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none disabled:opacity-60" />
+                  </div>
+                  <div>
+                    <label htmlFor="auth-course" className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]">Your course</label>
+                    <select id="auth-course" required disabled={isBusy} value={courseCode} onChange={(e) => setCourseCode(e.target.value as 'BCA' | 'BBA' | 'BCOM')} className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 px-3.5 text-[13.5px] text-white focus:border-[#f59e0b]/75 focus:outline-none">
+                      <option value="BCA">BCA</option><option value="BBA">BBA</option><option value="BCOM">B.Com</option>
+                    </select>
+                  </div>
+                </>
+              )}
+              {tab === 'register' && verificationPending && (
+                <div>
+                  <label htmlFor="auth-student-otp" className="mb-1.5 block text-[12px] font-semibold text-[#fde68a]">Email verification code</label>
+                  <input id="auth-student-otp" type="text" inputMode="numeric" pattern="\\d{6}" required minLength={6} maxLength={6} disabled={isBusy} autoComplete="one-time-code" value={studentOtp} onChange={(e) => setStudentOtp(e.target.value.replace(/\\D/g, '').slice(0, 6))} placeholder="Enter 6-digit code" className="font-mono-tabular h-11 w-full rounded-[11px] border border-[#f59e0b]/40 bg-[#050811]/90 px-3.5 text-[16px] tracking-[0.35em] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none" />
+                  <p className="mt-2 text-[11px] text-[#aeb9cb]">Check your email. The code expires after 10 minutes.</p>
                 </div>
               )}
 
