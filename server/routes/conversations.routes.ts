@@ -285,6 +285,7 @@ chatRouter.post(
         priorMessages,
         userContent: parsed.content,
         courseId: req.user!.registeredCourseId,
+        assignedCourseIds: req.user!.assignedCourseIds,
       });
 
       const assistantMessage = await repo.createMessage({
