@@ -218,8 +218,8 @@ documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) 
             )
           : all.filter((d) =>
               d.approvalStatus === 'APPROVED' &&
-              Boolean(req.user!.registeredCourseId) &&
-              [req.user!.registeredCourseId, 'ALL'].includes(d.courseId),
+              typeof req.user!.registeredCourseId === 'string' &&
+              [req.user!.registeredCourseId, 'ALL'].includes(d.courseId ?? ''),
             );
     sendSuccess(
       res,
