@@ -81,24 +81,6 @@ export interface ObjectStorageAdapter {
 }
 
 /**
- * Fail-closed malware-scanning abstraction (selected provider: ClamAV).
- * When the scanner is unreachable, times out, or unconfigured, status MUST be 'FAILED'.
- */
-export interface MalwareScanResult {
-  status: 'CLEAN' | 'INFECTED' | 'FAILED';
-  engine: string;
-  signatureVersion: string | null;
-  checkedAt: string;
-  safeReason: string | null;
-}
-
-export interface MalwareScannerAdapter {
-  readonly provider: 'clamav';
-  isConfigured(): boolean;
-  scanBuffer(buffer: Buffer, options?: { fileLabel?: string }): Promise<MalwareScanResult>;
-}
-
-/**
  * Page-preserving text extraction contract for text-based PDFs (OCR deferred).
  */
 export interface ExtractedPdfPage {
