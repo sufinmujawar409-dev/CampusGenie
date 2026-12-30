@@ -804,6 +804,21 @@ async function main() {
     );
     configureObjectStorageForTest(testObjectStorage);
     try {
+      assert.equal(
+        (await api(baseUrl, 'GET', '/documents/doc-pdf-no-scan-required/file', student.token)).status,
+        404,
+        'Students must not download a PDF while it is pending Admin approval',
+      );
+      assert.equal(
+        (await api(baseUrl, 'GET', '/documents/doc-pdf-no-scan-required/file', teacher.token)).status,
+        200,
+        'The submitting teacher may retrieve their own pending PDF',
+      );
+      assert.equal(
+        (await api(baseUrl, 'GET', '/documents/doc-pdf-no-scan-required/file', admin.token)).status,
+        200,
+        'Admin may retrieve a pending PDF for review',
+      );
       const noScanApproval = await api(
         baseUrl, 'POST', '/admin/documents/doc-pdf-no-scan-required/approve', admin.token,
       );
