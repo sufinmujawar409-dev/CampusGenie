@@ -974,7 +974,7 @@ export class MongoRepository implements CampusGenieRepository {
         collegeId: COLLEGE_ID,
         documentId,
         approvalStatus: 'PENDING',
-        scanStatus: 'CLEAN',
+        scanStatus: { $in: ['CLEAN', 'NOT_SCANNED_PREVIEW'] },
         isCurrentApproved: false,
         $and: [
           {
@@ -1014,7 +1014,7 @@ export class MongoRepository implements CampusGenieRepository {
       reviewedBy: string;
       reviewedAt: string;
       promotedStorageKey: string;
-      secondScannedAt: string;
+      secondScannedAt: string | null;
       scanEngine: string;
     },
   ): Promise<DocumentEntity | null> {
@@ -1025,7 +1025,7 @@ export class MongoRepository implements CampusGenieRepository {
         documentId,
         approvalLockToken: lockToken,
         approvalStatus: 'PENDING',
-        scanStatus: 'CLEAN',
+        scanStatus: { $in: ['CLEAN', 'NOT_SCANNED_PREVIEW'] },
       },
       {
         $set: {
