@@ -126,6 +126,22 @@ async function runTests() {
       assert.equal(await repo.consumeAdminSetupToken(oldHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY'), null);
     });
 
+    await test('Concurrent OTP resend claims allow only one request', async () => {
+      const email = 'otp.concurrent@example.com';
+      const tokenHash = crypto.randomBytes(32).toString('hex');
+      const lastSentAt = new Date(Date.now() - 61_000).toISOString();
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-concurrent-user',
+        invitedBy: null, createdAt: lastSentAt, expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 0, lastSentAt,
+      });
+      const claims = await Promise.all([
+        repo.claimStudentEmailOtpResend(tokenHash, new Date().toISOString(), 60_000, 3),
+        repo.claimStudentEmailOtpResend(tokenHash, new Date().toISOString(), 60_000, 3),
+      ]);
+      assert.equal(claims.filter(Boolean).length, 1, 'Only one concurrent resend may claim the current OTP');
+    });
+
     await test('Expired student email OTP cannot accumulate attempts', async () => {
       const tokenHash = crypto.randomBytes(32).toString('hex');
       await repo.saveAdminSetupToken({
