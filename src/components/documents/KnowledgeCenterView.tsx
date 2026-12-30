@@ -66,6 +66,17 @@ export function KnowledgeCenterView({
   const [syllabusBusy, setSyllabusBusy] = useState(false);
   const [syllabusResults, setSyllabusResults] = useState<Array<{ fileName: string; documentId?: string; pageCount?: number; semesters?: Array<{ semesterNumber: number; semesterName: string | null; versionNumber: number; status: string; subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }> }>; error?: string }>>([]);
   const syllabusInputRef = useRef<HTMLInputElement | null>(null);
+  const [syllabusHistory, setSyllabusHistory] = useState<Array<{
+    id: string;
+    documentId: string;
+    semesterNumber: number;
+    versionNumber: number;
+    status: string;
+    sourceLanguage: string;
+    createdAt: string;
+    semester: { semesterName: string | null; subjects: Array<{ name: string; code: string | null }> };
+  }>>([]);
+  const [syllabusHistoryLoading, setSyllabusHistoryLoading] = useState(false);
 
   const isAdmin = role === 'ADMIN';
   const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
@@ -86,6 +97,22 @@ export function KnowledgeCenterView({
       .finally(() => { if (active) setCoursesLoading(false); });
     return () => { active = false; };
   }, [isAuthenticated, isTeacherOrAdmin, role]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isAdmin || activeTab !== 'syllabus' || !syllabusCourseId) {
+      setSyllabusHistory([]);
+      return;
+    }
+    let active = true;
+    setSyllabusHistoryLoading(true);
+    apiClient.get<{ versions: typeof syllabusHistory }>(
+      `/documents/syllabus-versions?courseId=${encodeURIComponent(syllabusCourseId)}`,
+    )
+      .then((res) => { if (active) setSyllabusHistory(res.versions ?? []); })
+      .catch(() => { if (active) setSyllabusHistory([]); })
+      .finally(() => { if (active) setSyllabusHistoryLoading(false); });
+    return () => { active = false; };
+  }, [isAuthenticated, isAdmin, activeTab, syllabusCourseId]);
 
   // Manual Entry Form State
   const [category, setCategory] = useState<(typeof KNOWLEDGE_CATEGORIES)[number]>('College Profile');
@@ -238,6 +265,16 @@ export function KnowledgeCenterView({
           });
         }
         setSyllabusResults([...results]);
+      }
+      if (syllabusCourseId) {
+        try {
+          const history = await apiClient.get<{ versions: typeof syllabusHistory }>(
+            `/documents/syllabus-versions?courseId=${encodeURIComponent(syllabusCourseId)}`,
+          );
+          setSyllabusHistory(history.versions ?? []);
+        } catch {
+          // The saved draft result remains visible even if refreshing history fails.
+        }
       }
       const successful = results.filter((item) => item.semesters?.length).length;
       onNotify(`Syllabus extraction finished: ${successful} of ${files.length} PDF(s) saved a review draft. Nothing has been published yet.`);
@@ -1032,6 +1069,36 @@ export function KnowledgeCenterView({
             <p className="mt-3 text-[11px] text-[var(--muted)]">
               Each file is uploaded privately and extracted in sequence. If extraction fails, that file remains unpublished and the current syllabus is not replaced.
             </p>
+          </section>
+
+          <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-[var(--ink)]">Semester Version History</h3>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">Each semester keeps its own versions. Pending drafts do not replace the current published syllabus.</p>
+              </div>
+              {syllabusHistoryLoading && <span className="text-[11px] text-[var(--muted)]">Loading history…</span>}
+            </div>
+            {!syllabusHistoryLoading && syllabusHistory.length === 0 ? (
+              <p className="mt-4 text-xs text-[var(--muted)]">No saved syllabus versions for this course yet.</p>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {syllabusHistory.map((version) => (
+                  <div key={version.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--line)] p-3">
+                    <div>
+                      <p className="text-xs font-semibold text-[var(--ink)]">
+                        Semester {version.semesterNumber} · Version {version.versionNumber}
+                        {version.semester.semesterName ? ` — ${version.semester.semesterName}` : ''}
+                      </p>
+                      <p className="mt-1 text-[10px] text-[var(--muted)]">
+                        {version.semester.subjects.length} subjects · {version.sourceLanguage} · {new Date(version.createdAt).toLocaleDateString()}
+                      </p>
+                    </div>
+                    <span className="rounded-md border border-[var(--line)] px-2 py-1 text-[10px] font-semibold text-[var(--amber)]">{version.status.replace(/_/g, ' ')}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
           {syllabusResults.length > 0 && (
