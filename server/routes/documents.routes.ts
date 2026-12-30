@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { AuthenticatedRequest, requireAuth, requireRole } from '../middleware/auth';
 import { sensitiveActionLimiter } from '../middleware/rateLimit';
 import { StoredObjectRef } from '../rag/contracts';
+import { processApprovedDocument } from '../rag/ragPipeline';
 import { getRepository } from '../repositories';
 import { validatePdfBuffer } from '../security/pdfValidator';
 import { getObjectStorage } from '../storage';
