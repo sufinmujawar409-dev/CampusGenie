@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../../server';
 import { processApprovedDocument } from '../rag/ragPipeline';
+import { chunker } from '../rag/chunker';
 import { configureStorageForTest } from '../repositories';
 import { MemoryRepository } from '../repositories/memoryRepository';
 import { COLLEGE_ID, UserEntity } from '../types/domain';
@@ -406,6 +407,20 @@ async function main() {
       assert.ok(err instanceof AppError && err.statusCode === 409, `${verif} must be blocked from RAG`);
     }
     console.log('  OK [10]: RAG blocked PRELIMINARY_RESEARCH, NOT_YET_VERIFIED, and UNAVAILABLE docs.');
+
+    // 11. Missing course metadata must never become college-wide content.
+    const unassignedChunks = chunker.toEntities({
+      documentId: 'doc-legacy-unassigned',
+      versionId: 'ver-legacy-unassigned',
+      versionNumber: 1,
+      documentTitle: 'Legacy document without course',
+      documentType: 'Other',
+      sourceType: 'MANUAL',
+      drafts: [{ chunkIndex: 0, pageNumber: 1, text: 'Legacy content requiring Admin classification.' }],
+    });
+    assert.equal(unassignedChunks[0]?.courseId, 'UNASSIGNED');
+    assert.notEqual(unassignedChunks[0]?.courseId, 'ALL');
+    console.log('  OK [11]: Missing course metadata is quarantined as UNASSIGNED, never treated as ALL.');
 
     console.log('\n=== ALL 10 ACADEMIC HUB TEST SUITES PASSED ===');
   } finally {
