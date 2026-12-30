@@ -577,7 +577,7 @@ export function KnowledgeCenterView({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
-                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.find((v) => v.versionId === doc.currentVersionId)&& (
+                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.some((v) => v.versionId === doc.currentVersionId) && (
                               <>
                                 <button
                                   type="button"
