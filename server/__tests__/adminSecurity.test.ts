@@ -84,7 +84,7 @@ async function runTests() {
   let initialAdminId = '';
   let secondAdminPasscode = '';
   let secondAdminId = '';
-  let studentToken = '';
+  // Student token is issued only after roster match and OTP verification.
   let teacherToken = '';
 
   try {
@@ -500,68 +500,37 @@ async function runTests() {
       });
       assert.equal(roleInjection.status, 400);
 
-      // Normal student registration & login (no passcode)
-      const stuReg = await reqJson<{ user: { role: string }; token: string }>(
+      // Student signup now requires an Admin-approved roster match and email OTP.
+      // Requests missing the roster identity and course must not create an active account.
+      const stuReg = await reqJson(
         baseUrl,
         '/auth/register',
         {
           method: 'POST',
           body: JSON.stringify({
             name: 'Asha Student',
-            email: 'asha.student@klebcagokak.edu.in',
+            email: 'asha.student@gmail.com',
             password: 'StudentPassword#1',
           }),
         },
         '10.10.0.8',
       );
-      assert.equal(stuReg.status, 201);
-      assert.equal(stuReg.body.data?.user.role, 'STUDENT');
-      studentToken = stuReg.body.data!.token;
+      assert.equal(stuReg.status, 400);
+      assert.equal(await repo.findUserByEmail('asha.student@gmail.com'), null);
 
-      const stuLogin = await reqJson<{ token: string }>(
+      const stuLogin = await reqJson(
         baseUrl,
         '/auth/login',
         {
           method: 'POST',
           body: JSON.stringify({
-            email: 'asha.student@klebcagokak.edu.in',
+            email: 'asha.student@gmail.com',
             password: 'StudentPassword#1',
           }),
         },
         '10.10.0.8',
       );
-      assert.equal(stuLogin.status, 200);
-
-      // Personal/non-college-domain email registered by a Student is allowed to sign in too
-      const gmailStuReg = await reqJson<{ user: { role: string } }>(
-        baseUrl,
-        '/auth/register',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            name: 'Rohan Student',
-            email: 'rohan.student@gmail.com',
-            password: 'StudentPassword#2',
-          }),
-        },
-        '10.10.0.8',
-      );
-      assert.equal(gmailStuReg.status, 201);
-      assert.equal(gmailStuReg.body.data?.user.role, 'STUDENT');
-
-      const gmailStuLogin = await reqJson(
-        baseUrl,
-        '/auth/login',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            email: 'rohan.student@gmail.com',
-            password: 'StudentPassword#2',
-          }),
-        },
-        '10.10.0.8',
-      );
-      assert.equal(gmailStuLogin.status, 200);
+      assert.equal(stuLogin.status, 401);
 
       // Create Teacher directly as Admin (allowed; ADMIN is blocked there)
       const blockedAdminDirect = await reqJson(
@@ -614,7 +583,7 @@ async function runTests() {
       teacherToken = teaLogin.body.data!.token;
 
       // Student & Teacher blocked from Admin management endpoints
-      for (const tok of [studentToken, teacherToken]) {
+      for (const tok of [teacherToken]) {
         const inv = await reqJson(
           baseUrl,
           '/admin/admins/invite',
