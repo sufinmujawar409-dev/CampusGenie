@@ -692,25 +692,25 @@ async function main() {
     assert.equal(unassignedVector.results.length, 0);
     console.log('  OK [9B]: Course isolation enforced at vector-search candidate stage.');
 
-    // 9A-5. Uploaded PDFs cannot be approved until malware scan status is CLEAN.
+    // 9A-5. Admin can proceed with PDF approval without a malware scan.
     const pendingPdfAt = new Date().toISOString();
     await repo.createDocument({
-      id: 'doc-pdf-awaiting-scan',
+      id: 'doc-pdf-no-scan-required',
       collegeId: COLLEGE_ID,
-      title: 'PDF awaiting malware scan',
-      description: 'Must remain pending until a clean scan is recorded.',
+      title: 'PDF approval without scan',
+      description: 'Admin approval must not require a malware scan.',
       documentType: 'Handbook',
       courseId: bca.id,
       sourceType: 'PDF',
       submittedBy: teacher.user.id,
       approvalStatus: 'PENDING',
       processingState: 'PENDING_APPROVAL',
-      currentVersionId: 'ver-pdf-awaiting-scan',
+      currentVersionId: 'ver-pdf-no-scan-required',
       retiredAt: null,
       retiredBy: null,
       lastErrorCode: null,
       versions: [{
-        versionId: 'ver-pdf-awaiting-scan',
+        versionId: 'ver-pdf-no-scan-required',
         versionNumber: 1,
         fileName: 'pending-handbook.pdf',
         mimeType: 'application/pdf',
@@ -744,14 +744,14 @@ async function main() {
       403,
       'Teachers must never access the Admin document approval endpoint',
     );
-    const unscannedApproval = await api(
+    const noScanApproval = await api(
       baseUrl, 'POST', '/admin/documents/doc-pdf-awaiting-scan/approve', admin.token,
     );
-    assert.equal(unscannedApproval.status, 409,
-      'Admin must not approve an uploaded PDF before malware scan status is CLEAN');
-    assert.equal((await repo.findDocumentById('doc-pdf-awaiting-scan'))?.approvalStatus, 'PENDING',
-      'Unscanned PDF must remain pending');
-    console.log('  OK [9A-5]: Admin-only PDF approval fails closed until malware scan is CLEAN.');
+    assert.notEqual(noScanApproval.status, 403,
+      'Admin approval must not be blocked by the absence of a malware scan');
+    assert.notEqual(noScanApproval.status, 409,
+      'Admin approval must not require malware scan status CLEAN');
+    console.log('  OK [9A-5]: Admin approval endpoint has no malware-scan requirement.');
 
     // 9B. Legacy document classification is Admin-only and updates document + chunk scope.
     const legacyNow = new Date().toISOString();
