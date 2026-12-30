@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { Readable } from 'node:stream';
 import { createApp } from '../../server';
 import { processApprovedDocument } from '../rag/ragPipeline';
 import { chunker } from '../rag/chunker';
 import { configureStorageForTest } from '../repositories';
+import { configureObjectStorageForTest } from '../storage';
+import type { ObjectStorageAdapter, StoredObjectRef } from '../rag/contracts';
 import { MemoryRepository } from '../repositories/memoryRepository';
 import { COLLEGE_ID, UserEntity } from '../types/domain';
 import { AppError } from '../utils/apiResponse';
@@ -692,8 +695,41 @@ async function main() {
     assert.equal(unassignedVector.results.length, 0);
     console.log('  OK [9B]: Course isolation enforced at vector-search candidate stage.');
 
-    // 9A-5. Admin can proceed with PDF approval without a malware scan.
+    // 9A-5. Admin can approve an uploaded PDF without a malware scan.
     const pendingPdfAt = new Date().toISOString();
+    const pdfBuffer = Buffer.from('%PDF-1.4\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n%%EOF\\n', 'ascii');
+    const pdfChecksum = crypto.createHash('sha256').update(pdfBuffer).digest('hex');
+    const quarantineKey = 'quarantine/kle-bca-gokak/doc-pdf-no-scan-required/ver-pdf-no-scan-required.pdf';
+    const officialKey = quarantineKey.replace('quarantine/', 'official/');
+    const objects = new Map<string, Buffer>([[quarantineKey, pdfBuffer]]);
+    const testObjectStorage: ObjectStorageAdapter = {
+      provider: 'local',
+      isConfigured: () => true,
+      putQuarantine: async (params) => {
+        objects.set(quarantineKey, params.body);
+        return {
+          storageKey: quarantineKey, bucket: 'test-private', sizeBytes: params.body.length,
+          checksumSha256: params.checksumSha256, contentType: 'application/pdf',
+        };
+      },
+      getObjectStream: async (key) => {
+        const stored = objects.get(key);
+        if (!stored) throw new AppError(404, 'NOT_FOUND', 'Stored PDF file was not found.');
+        return Readable.from([stored]);
+      },
+      promoteToApproved: async (params) => {
+        const stored = objects.get(params.quarantineKey);
+        if (!stored) throw new AppError(404, 'NOT_FOUND', 'Quarantine PDF file was not found.');
+        objects.delete(params.quarantineKey);
+        objects.set(officialKey, stored);
+        return {
+          storageKey: officialKey, bucket: 'test-private', sizeBytes: stored.length,
+          checksumSha256: crypto.createHash('sha256').update(stored).digest('hex'),
+          contentType: 'application/pdf',
+        };
+      },
+      deleteObject: async (key) => { objects.delete(key); },
+    };
     await repo.createDocument({
       id: 'doc-pdf-no-scan-required',
       collegeId: COLLEGE_ID,
@@ -714,9 +750,9 @@ async function main() {
         versionNumber: 1,
         fileName: 'pending-handbook.pdf',
         mimeType: 'application/pdf',
-        fileSizeBytes: 128,
-        checksumSha256: 'a'.repeat(64),
-        storageKey: 'quarantine/kle-bca-gokak/doc-pdf-no-scan-required/ver-pdf-no-scan-required.pdf',
+        fileSizeBytes: pdfBuffer.length,
+        checksumSha256: pdfChecksum,
+        storageKey: quarantineKey,
         submittedBy: teacher.user.id,
         approvalStatus: 'PENDING',
         scanStatus: 'NOT_SCANNED_PREVIEW',
@@ -744,14 +780,22 @@ async function main() {
       403,
       'Teachers must never access the Admin document approval endpoint',
     );
-    const noScanApproval = await api(
-      baseUrl, 'POST', '/admin/documents/doc-pdf-awaiting-scan/approve', admin.token,
-    );
-    assert.notEqual(noScanApproval.status, 403,
-      'Admin approval must not be blocked by the absence of a malware scan');
-    assert.notEqual(noScanApproval.status, 409,
-      'Admin approval must not require malware scan status CLEAN');
-    console.log('  OK [9A-5]: Admin approval endpoint has no malware-scan requirement.');
+    configureObjectStorageForTest(testObjectStorage);
+    try {
+      const noScanApproval = await api(
+        baseUrl, 'POST', '/admin/documents/doc-pdf-no-scan-required/approve', admin.token,
+      );
+      assert.equal(noScanApproval.status, 200,
+        'Admin must be able to approve a valid uploaded PDF without a malware scan');
+      const approvedPdf = await repo.findDocumentById('doc-pdf-no-scan-required');
+      assert.equal(approvedPdf?.approvalStatus, 'APPROVED');
+      assert.equal(approvedPdf?.versions[0]?.scanStatus, 'NOT_SCANNED_PREVIEW',
+        'Approval must not falsely label the PDF as malware-scanned CLEAN');
+      assert.equal(objects.has(officialKey), true, 'Approved PDF must be promoted to approved private storage');
+      console.log('  OK [9A-5]: Admin approved and promoted PDF without malware scanning.');
+    } finally {
+      configureObjectStorageForTest(null);
+    }
 
     // 9B. Legacy document classification is Admin-only and updates document + chunk scope.
     const legacyNow = new Date().toISOString();
