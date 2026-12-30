@@ -564,7 +564,7 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
     const collegeStudentId = parsed.collegeStudentId.trim().toUpperCase();
     const repo = getRepository();
     const roster = await repo.findStudentRosterRecord(collegeStudentId);
-    if (!roster || !roster.isEligible) {
+    if (!roster || !roster.isEligible || roster.fullName.trim().toLowerCase().replace(/\\s+/g, ' ') !== parsed.name.trim().toLowerCase().replace(/\\s+/g, ' ')) {
       sendError(res, 400, 'VALIDATION_ERROR', 'Student details could not be matched with the Admin-approved college roster.');
       return;
     }
@@ -573,7 +573,8 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
       sendError(res, 400, 'VALIDATION_ERROR', 'The assigned course is not currently active.');
       return;
     }
-    if (await repo.findUserByEmail(email)) {
+    const existingUsers = await repo.listUsers();
+    if (await repo.findUserByEmail(email) || existingUsers.some((candidate) => candidate.role === 'STUDENT' && candidate.collegeStudentId === collegeStudentId)) {
       sendError(res, 400, 'VALIDATION_ERROR', 'Unable to register with this email address.');
       return;
     }
@@ -582,7 +583,7 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
       id: `usr-${crypto.randomUUID()}`, collegeId: COLLEGE_ID, name: parsed.name, email,
       passwordHash: await hashPassword(parsed.password), role: 'STUDENT', accountStatus: 'DEACTIVATED',
       tokenVersion: 1, createdAt: now, updatedAt: now, lastLoginAt: null,
-      registeredCourseId: roster.courseId, emailVerifiedAt: null,
+      collegeStudentId, registeredCourseId: roster.courseId, emailVerifiedAt: null,
     };
     await repo.createUser(user);
     const otp = String(crypto.randomInt(100000, 1000000));
