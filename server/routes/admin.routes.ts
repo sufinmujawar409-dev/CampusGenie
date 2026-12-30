@@ -557,18 +557,7 @@ adminRouter.post(
         return;
       }
 
-      // ClamAV is required for uploaded PDF files. Manual entries contain
-      // text and source evidence only, so they use the separate manual-verification
-      // approval path below and must not be blocked by a file-scanner status.
-      if (doc.sourceType === 'PDF' && currentVersion.scanStatus !== 'CLEAN') {
-        sendError(
-          res,
-          409,
-          'FILE_SCAN_FAILED',
-          'PDF document version cannot be approved until ClamAV scanStatus is CLEAN.',
-        );
-        return;
-      }
+      // Admin approval does not require a malware scan. Uploaded files remain marked NOT_SCANNED_PREVIEW.
 
       if (
         currentVersion.processingState &&
@@ -915,8 +904,8 @@ adminRouter.post(
           versionNumber: maxVersionNum + 1,
           storageKey: restoredStorageKey,
           approvalStatus: 'PENDING',
-          scanStatus: 'PENDING_SCAN',
-          processingState: 'PENDING_SCAN',
+          scanStatus: 'NOT_SCANNED_PREVIEW',
+          processingState: 'PENDING_APPROVAL',
           scanEngine: null,
           scannedAt: null,
           secondScannedAt: null,
@@ -945,14 +934,14 @@ adminRouter.post(
         action: 'DOCUMENT_VERSION_RESTORED',
         targetType: 'DOCUMENT',
         targetId: doc.id,
-        summary: `Restored version #${target.versionNumber} as new PENDING_SCAN version #${maxVersionNum + 1}; prior scan clearance reset so fresh scanning is required before approval.`,
+        summary: `Restored version #${target.versionNumber} as new unscanned PENDING_APPROVAL version #${maxVersionNum + 1}; Admin review is required before publication.`,
         requestId: req.requestId,
       });
 
       sendSuccess(
         res,
         { document: toPublicDocument(updated) },
-        'Version restored as pending review (fresh ClamAV scan required before approval)',
+        'Version restored as pending Admin approval; no malware scan was performed.',
       );
     } catch (err) {
       next(err);
