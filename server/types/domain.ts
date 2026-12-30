@@ -19,10 +19,14 @@ export type ErrorCode =
   | 'SERVER_ERROR';
 
 export interface StudentRosterRecord {
-  id: string; // normalized college ID / roll number; unique within this college
+  id: string; // exact original Registration Number from the official roster
   collegeId: typeof COLLEGE_ID;
   fullName: string;
   courseId: string; // Academic Hub course ID, assigned by Admin
+  semesterId?: string | null;
+  semesterNumber?: number | null;
+  email?: string | null; // informational roster email; not used for student OTP
+  academicYear?: string | null;
   isEligible: boolean;
   createdAt: string;
   updatedAt: string;
