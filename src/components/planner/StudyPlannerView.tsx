@@ -208,13 +208,13 @@ export function StudyPlannerView({
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-5">
         <div>
           <p className="mb-1 text-xs font-medium text-[var(--muted)]">
-            Smart Feature · Local preview timetable
+            Smart Feature · AI-generated weekly timetable
           </p>
           <h1 className="font-display text-[clamp(1.75rem,2.8vw,2.3rem)] font-semibold leading-tight tracking-[-0.02em]">
             7-Day Study Planner
           </h1>
           <p className="mt-1 max-w-[60ch] text-sm text-[var(--muted)]">
-            Edit sessions in 24-hour format with overlap checks. Preview changes stay in browser storage only and are not saved to MongoDB Atlas.
+            Edit sessions in 24-hour format with overlap checks. Generate a structured weekly plan with AI, edit sessions, and save plans to your signed-in account.
           </p>
         </div>
 
@@ -277,7 +277,7 @@ export function StudyPlannerView({
             className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
           >
             <Save className="h-3.5 w-3.5" />
-            <span>Save preview</span>
+            <span>Save plan</span>
           </button>
         </div>
 
