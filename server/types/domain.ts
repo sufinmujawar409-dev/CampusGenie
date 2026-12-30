@@ -357,7 +357,8 @@ export type AdminSetupTokenPurpose =
   | 'INITIAL_BOOTSTRAP'
   | 'ADMIN_INVITE'
   | 'PASSCODE_RESET'
-  | 'GMAIL_BOOTSTRAP_CONNECT';
+  | 'GMAIL_BOOTSTRAP_CONNECT'
+  | 'STUDENT_EMAIL_VERIFY';
 
 export interface AdminSetupTokenEntity {
   tokenHash: string; // SHA-256 of opaque token; raw token is never persisted
