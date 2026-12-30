@@ -588,6 +588,16 @@ export class MemoryRepository implements CampusGenieRepository {
     return this.assembleDocument(doc);
   }
 
+  async updateDocumentCourseScope(documentId: string, courseId: string, updatedAt: string): Promise<DocumentEntity | null> {
+    const existing = this.documents.get(documentId);
+    if (!existing || existing.collegeId !== COLLEGE_ID) return null;
+    this.documents.set(documentId, { ...existing, courseId, updatedAt });
+    for (const [id, chunk] of this.documentChunks.entries()) {
+      if (chunk.documentId === documentId) this.documentChunks.set(id, { ...chunk, courseId, updatedAt });
+    }
+    return this.findDocumentById(documentId);
+  }
+
   async findActiveDocumentByChecksum(checksumSha256: string): Promise<DocumentEntity | null> {
     for (const ver of this.documentVersions.values()) {
       if (
