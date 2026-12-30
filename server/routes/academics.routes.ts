@@ -1215,13 +1215,21 @@ academicsRouter.get(
           sendError(res, 403, 'FORBIDDEN', 'You can view research sources only for courses assigned by Admin.');
           return;
         }
-        const sources = courseCode
+        const allowedCourseCodes = new Set(assignedCodes);
+        const candidateSources = courseCode
           ? await repo.listAcademicResearchSources({ courseCode })
           : (await Promise.all(
               assignedCourses.map((course) =>
                 repo.listAcademicResearchSources({ courseCode: course.code }),
               ),
             )).flat();
+        // The repository also includes courseCode='ALL' for broad college-wide
+        // lookups. Teacher research-source listings are course-specific, so
+        // remove those global records and retain only explicitly assigned codes.
+        const sources = candidateSources.filter((source) =>
+          allowedCourseCodes.has(source.courseCode.toUpperCase()) &&
+          (!courseCode || source.courseCode.toUpperCase() === courseCode.toUpperCase()),
+        );
         sendSuccess(res, { sources }, 'Assigned-course research sources retrieved');
         return;
       }
