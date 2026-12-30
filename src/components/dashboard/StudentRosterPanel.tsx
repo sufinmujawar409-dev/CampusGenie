@@ -460,7 +460,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
   };
 
   return (
-    <section id="admin-student-roster" className="w-full min-w-0 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
+    <section id="admin-student-roster" className="w-full min-w-0 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-6 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
         <div><h2 className="font-display text-lg font-semibold text-[var(--ink)]">Student Eligibility Roster</h2>
           <p className="mt-1 text-xs text-[var(--muted)]">Only exact Registration Numbers in this Admin-approved roster can create student accounts. Roster email is informational; students verify their own email.</p></div>
