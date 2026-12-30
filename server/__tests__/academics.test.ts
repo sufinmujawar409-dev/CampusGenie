@@ -368,6 +368,24 @@ async function main() {
 
     const t2List = await api(baseUrl, 'GET', '/academics/submissions', teacher2.token);
     assert.equal(t2List.json?.data.submissions.length, 0);
+    const blockedTeacherSemester = await api(baseUrl, 'POST', '/academics/submissions', teacher2.token, {
+      submissionType: 'CREATE_SEMESTER',
+      courseId: bca.id,
+      summaryTitle: 'Unauthorized BCA semester proposal',
+      verificationStatus: 'PRELIMINARY_RESEARCH',
+      proposedData: { semesterNumber: 2, name: 'Semester 2', academicYear: '2026-27' },
+    });
+    assert.equal(blockedTeacherSemester.status, 403,
+      'Teacher without BCA assignment must not submit a BCA semester proposal');
+    const blockedTeacherSubjectUpdate = await api(baseUrl, 'POST', '/academics/submissions', teacher2.token, {
+      submissionType: 'UPDATE_SUBJECT',
+      targetId: createdSubjectId,
+      summaryTitle: 'Unauthorized BCA subject update',
+      verificationStatus: 'PRELIMINARY_RESEARCH',
+      proposedData: { description: 'Unauthorized change attempt' },
+    });
+    assert.equal(blockedTeacherSubjectUpdate.status, 403,
+      'Teacher without BCA assignment must not submit an update for a BCA subject');
 
     assert.equal(
       (await api(baseUrl, 'POST', `/academics/submissions/${subId1}/approve`, teacher.token)).status,
