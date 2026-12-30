@@ -5,7 +5,6 @@ import { AuthenticatedRequest, requireAuth, requireRole } from '../middleware/au
 import { sensitiveActionLimiter } from '../middleware/rateLimit';
 import { getRepository } from '../repositories';
 import { DuplicateResourceError } from '../repositories/interfaces';
-import { malwareScanner } from '../security/clamavScanner';
 import { validatePdfBuffer } from '../security/pdfValidator';
 import { getObjectStorage } from '../storage';
 import { COLLEGE_ID, UserEntity } from '../types/domain';
@@ -661,7 +660,7 @@ adminRouter.post(
           res,
           409,
           'VALIDATION_ERROR',
-          'Document version does not have a quarantined PDF ready for verification.',
+          'Document version does not have a quarantined PDF ready for approval.',
         );
         return;
       }
@@ -675,12 +674,7 @@ adminRouter.post(
         now,
       );
       if (!claimed) {
-        sendError(
-          res,
-          409,
-          'VALIDATION_ERROR',
-          'Approval is already in progress or the document version is no longer eligible.',
-        );
+        sendError(res, 409, 'VALIDATION_ERROR', 'Approval is already in progress or the document version is no longer eligible.');
         return;
       }
 
@@ -690,100 +684,19 @@ adminRouter.post(
 
       const storage = getObjectStorage();
       if (!storage.isConfigured()) {
-        sendError(
-          res,
-          503,
-          'SERVER_ERROR',
-          'Private object storage is not configured; document cannot be promoted.',
-        );
+        sendError(res, 503, 'SERVER_ERROR', 'Private object storage is not configured; document cannot be promoted.');
         return;
       }
 
-      if (!malwareScanner.isConfigured()) {
-        sendError(
-          res,
-          503,
-          'FILE_SCAN_FAILED',
-          'ClamAV malware scanner is not configured; fresh pre-approval verification is required.',
-        );
-        return;
-      }
-
+      // Validate the stored PDF again before promotion. This checks file format,
+      // size and checksum only; it is NOT a malware scan.
       const quarantineStream = await storage.getObjectStream(currentVersion.storageKey);
       const pdfBuffer = await readBoundedStream(quarantineStream, env.maxPdfBytes);
-
       validatePdfBuffer({
         body: pdfBuffer,
         contentType: 'application/pdf',
         expectedChecksumSha256: currentVersion.checksumSha256 ?? undefined,
       });
-
-      // Mandatory fresh pre-promotion ClamAV scan
-      const freshScan = await malwareScanner.scanBuffer(pdfBuffer, {
-        fileLabel: currentVersion.fileName,
-      });
-
-      if (freshScan.status === 'INFECTED') {
-        await storage.deleteObject(currentVersion.storageKey).catch(() => undefined);
-        await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
-          processingState: 'BLOCKED',
-          scanStatus: 'INFECTED',
-          scanEngine: freshScan.engine,
-          secondScannedAt: freshScan.checkedAt,
-          lastErrorCode: 'FILE_NOT_ALLOWED',
-          updatedAt: freshScan.checkedAt,
-        });
-        await repo.reviewDocumentCurrentVersion(doc.id, {
-          approvalStatus: 'REJECTED',
-          reviewedBy: req.user!.id,
-          reviewedAt: freshScan.checkedAt,
-          rejectionReason: 'Blocked by pre-approval malware scan.',
-          isCurrentApproved: false,
-        });
-        await recordAudit({
-          actorUserId: req.user!.id,
-          actorRole: 'ADMIN',
-          action: 'DOCUMENT_BLOCKED_INFECTED',
-          targetType: 'DOCUMENT',
-          targetId: doc.id,
-          summary:
-            'Pre-approval ClamAV scan detected unsafe content; quarantined file deleted and version marked BLOCKED.',
-          requestId: req.requestId,
-        });
-        sendError(
-          res,
-          422,
-          'FILE_NOT_ALLOWED',
-          'Pre-approval malware scan detected unsafe content; document blocked.',
-        );
-        return;
-      }
-
-      if (freshScan.status !== 'CLEAN') {
-        await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
-          scanStatus: 'SCAN_FAILED',
-          scanEngine: freshScan.engine,
-          secondScannedAt: freshScan.checkedAt,
-          lastErrorCode: 'FILE_SCAN_FAILED',
-          updatedAt: freshScan.checkedAt,
-        });
-        await recordAudit({
-          actorUserId: req.user!.id,
-          actorRole: 'ADMIN',
-          action: 'DOCUMENT_APPROVAL_SCAN_FAILED',
-          targetType: 'DOCUMENT',
-          targetId: doc.id,
-          summary: 'Fresh pre-approval ClamAV scan failed; approval rejected fail-closed.',
-          requestId: req.requestId,
-        });
-        sendError(
-          res,
-          503,
-          'FILE_SCAN_FAILED',
-          'Fresh pre-approval malware scan failed; approval rejected fail-closed.',
-        );
-        return;
-      }
 
       const promoted = await storage.promoteToApproved({
         quarantineKey: currentVersion.storageKey,
@@ -801,22 +714,15 @@ adminRouter.post(
           reviewedBy: req.user!.id,
           reviewedAt,
           promotedStorageKey: promoted.storageKey,
-          secondScannedAt: freshScan.checkedAt,
-          scanEngine: freshScan.engine,
+          secondScannedAt: null,
+          scanEngine: 'NOT_PERFORMED',
         },
       );
 
       if (!updated) {
-        sendError(
-          res,
-          409,
-          'VALIDATION_ERROR',
-          'Document state changed during approval; please retry after inspecting version status.',
-        );
+        sendError(res, 409, 'VALIDATION_ERROR', 'Document state changed during approval; inspect version status and retry.');
         return;
       }
-
-      // Claim already cleared atomically inside finalizeDocumentApproval
       lockToken = null;
 
       let ragResult: Awaited<ReturnType<typeof processApprovedDocument>> | null = null;
@@ -839,8 +745,8 @@ adminRouter.post(
         targetType: 'DOCUMENT',
         targetId: updated.id,
         summary: indexedOk
-          ? `Document version #${currentVersion.versionNumber} verified CLEAN, promoted, and indexed (${ragResult?.chunkCount ?? 0} chunks across ${ragResult?.pageCount ?? 0} pages).`
-          : `Document version #${currentVersion.versionNumber} approved, but RAG indexing failed.`,
+          ? `Admin approved unscanned PDF version #${currentVersion.versionNumber} and indexed ${ragResult?.chunkCount ?? 0} chunks (${ragResult?.pageCount ?? 0} pages).`
+          : `Admin approved unscanned PDF version #${currentVersion.versionNumber}, but RAG indexing failed.`,
         requestId: req.requestId,
       });
 
@@ -856,8 +762,8 @@ adminRouter.post(
           },
         },
         indexedOk
-          ? `Document approved and indexed for RAG (${ragResult?.chunkCount ?? 0} chunks).`
-          : `Document approved, but text extraction/indexing failed: ${ragErrorMsg ?? 'Unknown error'}.`,
+          ? `Document approved and indexed for RAG (${ragResult?.chunkCount ?? 0} chunks). No malware scan was performed.`
+          : `Document approved without malware scanning, but text extraction/indexing failed: ${ragErrorMsg ?? 'Unknown error'}.`,
       );
     } catch (err) {
       next(err);
