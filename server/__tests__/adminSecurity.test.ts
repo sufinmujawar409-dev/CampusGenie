@@ -106,6 +106,26 @@ async function runTests() {
       assert.equal((await repo.findLatestStudentEmailOtp('otp.test@example.com'))?.failedAttempts, 5);
     });
 
+    await test('A replacement student OTP makes the previous token unusable', async () => {
+      const email = 'otp.resend@example.com';
+      const oldHash = crypto.randomBytes(32).toString('hex');
+      const newHash = crypto.randomBytes(32).toString('hex');
+      const now = new Date().toISOString();
+      const expiry = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      await repo.saveAdminSetupToken({
+        tokenHash: oldHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-resend-user',
+        invitedBy: null, createdAt: now, expiresAt: expiry, verifiedAt: null, usedAt: null,
+      });
+      await repo.saveAdminSetupToken({
+        tokenHash: newHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-resend-user',
+        invitedBy: null, createdAt: new Date(Date.now() + 2).toISOString(), expiresAt: expiry,
+        verifiedAt: null, usedAt: null, resendCount: 1,
+      });
+      assert.equal(await repo.consumeAdminSetupToken(oldHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY') !== null, true);
+      assert.equal((await repo.findLatestStudentEmailOtp(email))?.tokenHash, newHash);
+      assert.equal(await repo.consumeAdminSetupToken(oldHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY'), null);
+    });
+
     await test('Expired student email OTP cannot accumulate attempts', async () => {
       const tokenHash = crypto.randomBytes(32).toString('hex');
       await repo.saveAdminSetupToken({
