@@ -829,6 +829,13 @@ documentsRouter.post(
           model: result.model,
           warnings: result.extraction.warnings,
           versions: savedVersions,
+          semesters: savedVersions.map((version) => ({
+            ...version.semester,
+            semesterNumber: version.semesterNumber,
+            versionId: version.id,
+            versionNumber: version.versionNumber,
+            status: version.status,
+          })),
           publicationStatus: 'NOT_PUBLISHED',
         },
         'Syllabus extraction saved as pending semester version(s). Existing published syllabus remains unchanged.',
