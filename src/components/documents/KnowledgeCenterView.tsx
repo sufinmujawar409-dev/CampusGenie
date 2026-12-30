@@ -10,7 +10,7 @@ import {
   UploadCloud,
   XCircle,
 } from 'lucide-react';
-import { DragEvent, FormEvent, useRef, useState } from 'react';
+import { DragEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { AcademicCourse, DocumentRecord, UserRole } from '../../types/campusgenie';
 import { apiClient, ApiError } from '../../utils/apiClient';
 import { formatFileSize, validatePdfLocally } from '../../utils/pdfValidation';
@@ -63,6 +63,9 @@ export function KnowledgeCenterView({
   const [courseId, setCourseId] = useState('ALL');
   const [coursesLoading, setCoursesLoading] = useState(false);
 
+  const isAdmin = role === 'ADMIN';
+  const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
+
   useEffect(() => {
     if (!isAuthenticated || !isTeacherOrAdmin) return;
     let active = true;
@@ -99,9 +102,6 @@ export function KnowledgeCenterView({
   // Admin Review State
   const [rejectModalDocId, setRejectModalDocId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
-  const isAdmin = role === 'ADMIN';
-  const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
-
   const handleManualSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (submittingManual || !title.trim() || !description.trim() || !sourceTitle.trim()) return;
