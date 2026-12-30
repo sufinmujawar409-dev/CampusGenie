@@ -148,6 +148,7 @@ export async function processApprovedDocument(
       versionNumber: version.versionNumber,
       documentTitle: doc.title,
       documentType: doc.documentType,
+      courseId: doc.courseId ?? 'ALL',
       sourceType: doc.sourceType ?? 'PDF',
       drafts,
     });
@@ -216,6 +217,7 @@ export async function retrieveApprovedPassages(
   }
 
   const topK = options?.topK ?? env.rag.topK;
+  if (options?.courseIds && options.courseIds.length === 0) return [];
   const minSimilarity = options?.minSimilarity ?? 0.58;
 
   let queryEmbedding;
@@ -232,7 +234,8 @@ export async function retrieveApprovedPassages(
   const repo = getRepository();
   const { results } = await repo.searchApprovedChunksByVector({
     queryVector: queryEmbedding.vector,
-    topK: Math.max(topK * 2, 8),
+    // Over-fetch before the authoritative parent-document course check below.
+    topK: Math.max(topK * (options?.courseIds ? 10 : 2), 8),
     minSimilarity,
     documentTypes: options?.documentTypes,
   });
@@ -253,6 +256,9 @@ export async function retrieveApprovedPassages(
     }
     const parentDoc = docCache.get(chunk.documentId);
     if (!parentDoc || parentDoc.approvalStatus !== 'APPROVED') continue;
+    // Legacy documents without course metadata remain college-wide (ALL).
+    // Student callers pass only their assigned course plus ALL; no UI-supplied course is trusted.
+    if (options?.courseIds && !options.courseIds.includes(parentDoc.courseId ?? 'ALL')) continue;
     if (parentDoc.processingState === 'BLOCKED' || parentDoc.processingState === 'RETIRED') {
       continue;
     }
