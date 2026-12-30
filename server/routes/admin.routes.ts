@@ -6,6 +6,7 @@ import { sensitiveActionLimiter } from '../middleware/rateLimit';
 import { getRepository } from '../repositories';
 import { DuplicateResourceError } from '../repositories/interfaces';
 import { validatePdfBuffer } from '../security/pdfValidator';
+import { malwareScanner } from '../security/clamavScanner';
 import { getObjectStorage } from '../storage';
 import { COLLEGE_ID, UserEntity } from '../types/domain';
 import { AppError, sendError, sendSuccess } from '../utils/apiResponse';
@@ -756,8 +757,8 @@ adminRouter.post(
         return;
       }
 
-      // Validate the stored PDF again before promotion. This checks file format,
-      // size and checksum only; it is NOT a malware scan.
+      // Revalidate the private file, then require a genuine fail-closed ClamAV CLEAN result.
+      // Manual entries and metadata-only submissions never enter this uploaded-PDF scan path.
       const quarantineStream = await storage.getObjectStream(currentVersion.storageKey);
       const pdfBuffer = await readBoundedStream(quarantineStream, env.maxPdfBytes);
       validatePdfBuffer({
@@ -765,6 +766,54 @@ adminRouter.post(
         contentType: 'application/pdf',
         expectedChecksumSha256: currentVersion.checksumSha256 ?? undefined,
       });
+
+      const scanResult = await malwareScanner.scanBuffer(pdfBuffer, {
+        fileLabel: currentVersion.fileName,
+      });
+      if (scanResult.status !== 'CLEAN') {
+        const failedAt = scanResult.checkedAt || new Date().toISOString();
+        const infected = scanResult.status === 'INFECTED';
+        await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
+          scanStatus: infected ? 'INFECTED' : 'SCAN_FAILED',
+          scanEngine: scanResult.engine,
+          scannedAt: failedAt,
+          processingState: infected ? 'BLOCKED' : 'PENDING_APPROVAL',
+          lastErrorCode: scanResult.safeReason ?? (infected ? 'MALWARE_DETECTED' : 'SCANNER_FAILED'),
+          updatedAt: failedAt,
+        });
+        await recordAudit({
+          actorUserId: req.user!.id,
+          actorRole: 'ADMIN',
+          action: infected ? 'DOCUMENT_MALWARE_DETECTED' : 'DOCUMENT_MALWARE_SCAN_FAILED',
+          targetType: 'DOCUMENT',
+          targetId: doc.id,
+          summary: infected
+            ? 'Uploaded PDF was blocked because ClamAV detected a threat.'
+            : 'Uploaded PDF approval was blocked because ClamAV did not return a verified CLEAN result.',
+          requestId: req.requestId,
+        });
+        sendError(
+          res,
+          infected ? 422 : 503,
+          infected ? 'FILE_NOT_ALLOWED' : 'SERVER_ERROR',
+          infected
+            ? 'ClamAV detected a security threat. This PDF cannot be approved.'
+            : 'A verified ClamAV CLEAN result is required before this PDF can be approved. Check scanner availability and retry.',
+        );
+        return;
+      }
+
+      const scanRecorded = await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
+        scanStatus: 'CLEAN',
+        scanEngine: scanResult.engine,
+        scannedAt: scanResult.checkedAt,
+        lastErrorCode: null,
+        updatedAt: scanResult.checkedAt,
+      });
+      if (!scanRecorded) {
+        sendError(res, 409, 'VALIDATION_ERROR', 'Document state changed while recording the malware scan result.');
+        return;
+      }
 
       const promoted = await storage.promoteToApproved({
         quarantineKey: currentVersion.storageKey,
@@ -783,7 +832,7 @@ adminRouter.post(
           reviewedAt,
           promotedStorageKey: promoted.storageKey,
           secondScannedAt: null,
-          scanEngine: 'NOT_PERFORMED',
+          scanEngine: scanResult.engine,
         },
       );
 
