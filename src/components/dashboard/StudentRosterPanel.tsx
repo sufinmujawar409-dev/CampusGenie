@@ -247,6 +247,9 @@ function createExcelTemplate(academicYear: string, semesterNumber: number): Blob
 }
 
 export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCourse[]; enabled: boolean }) {
+  const [fallbackCourses, setFallbackCourses] = useState<AcademicCourse[]>([]);
+  const [courseLoadError, setCourseLoadError] = useState('');
+  const courseOptions = courses.length > 0 ? courses : fallbackCourses;
   const [records, setRecords] = useState<RosterRecord[]>([]);
   const [studentUsers, setStudentUsers] = useState<PublicUser[]>([]);
   const [filterCourseId, setFilterCourseId] = useState('');
@@ -290,6 +293,27 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
   }, [enabled]);
 
   useEffect(() => { void loadRoster(); }, [loadRoster]);
+
+  // The Admin overview and roster share the same course endpoint. Keep a local fallback
+  // so the roster remains usable if the parent dashboard has not populated its prop yet.
+  useEffect(() => {
+    if (!enabled || courses.length > 0) {
+      setCourseLoadError('');
+      return;
+    }
+    let cancelled = false;
+    apiClient.get<{ courses: AcademicCourse[] }>('/academics/courses')
+      .then((result) => {
+        if (cancelled) return;
+        const loaded = Array.isArray(result?.courses) ? result.courses : [];
+        setFallbackCourses(loaded);
+        setCourseLoadError(loaded.length ? '' : 'The academic courses endpoint returned no course records.');
+      })
+      .catch((error) => {
+        if (!cancelled) setCourseLoadError(error instanceof ApiError ? error.message : 'Could not load academic courses.');
+      });
+    return () => { cancelled = true; };
+  }, [courses.length, enabled]);
 
   useEffect(() => {
     setSemesterId('');
@@ -429,18 +453,20 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
   };
 
   return (
-    <section id="admin-student-roster" className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
+    <section id="admin-student-roster" className="w-full min-w-0 rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
         <div><h2 className="font-display text-lg font-semibold text-[var(--ink)]">Student Eligibility Roster</h2>
           <p className="mt-1 text-xs text-[var(--muted)]">Only exact Registration Numbers in this Admin-approved roster can create student accounts. Roster email is informational; students verify their own email.</p></div>
         <span className="rounded-full bg-[var(--surface-subtle)] px-3 py-1 text-xs font-semibold text-[var(--ink-secondary)]">{records.length} records</span>
       </div>
       {!enabled ? <p className="mt-3 text-xs text-[var(--muted)]">Sign in with an Admin account to manage the roster.</p> : <>
+        {courseLoadError && <p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-3 text-xs text-amber-700">{courseLoadError}</p>}
+        {courseOptions.length === 0 && !courseLoadError && <p className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">Loading available courses…</p>}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-[var(--ink-secondary)]">1. Select Course
             <select value={courseId} onChange={(event) => setCourseId(event.target.value)} className="cg-input mt-1 h-10 w-full px-3">
               <option value="">Choose course</option>
-              {courses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name} ({String(course.status).toUpperCase()})</option>)}
+              {courseOptions.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name} ({String(course.status).toUpperCase()})</option>)}
             </select>
           </label>
           <label className="text-xs text-[var(--ink-secondary)]">2. Select Semester
@@ -486,7 +512,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
             const account = studentUsers.find((user) =>
               user.collegeStudentId?.trim().toLowerCase() === record.id.toLowerCase(),
             );
-            return <tr key={record.id} className="border-b border-[var(--line)]"><td className="py-2 font-mono">{record.id}</td><td>{record.fullName}</td><td>{courses.find((course) => course.id === record.courseId)?.code ?? 'Course unavailable'}</td><td>{record.semesterNumber ? `Sem ${record.semesterNumber}` : 'Not assigned'}</td><td>{record.academicYear || '—'}</td><td>{record.email || '—'}</td><td>{account ? account.accountStatus : 'Not registered'}</td><td>{account?.lastLoginAt ? new Date(account.lastLoginAt).toLocaleString() : 'Never'}</td><td>{record.isEligible ? 'Eligible' : 'Disabled'}</td><td><button type="button" disabled={busy || !record.semesterId} onClick={() => void toggleEligibility(record)} className="text-[var(--accent)] underline disabled:opacity-40">{record.isEligible ? 'Deactivate' : 'Reactivate'}</button></td></tr>;
+            return <tr key={record.id} className="border-b border-[var(--line)]"><td className="py-2 font-mono">{record.id}</td><td>{record.fullName}</td><td>{courseOptions.find((course) => course.id === record.courseId)?.code ?? 'Course unavailable'}</td><td>{record.semesterNumber ? `Sem ${record.semesterNumber}` : 'Not assigned'}</td><td>{record.academicYear || '—'}</td><td>{record.email || '—'}</td><td>{account ? account.accountStatus : 'Not registered'}</td><td>{account?.lastLoginAt ? new Date(account.lastLoginAt).toLocaleString() : 'Never'}</td><td>{record.isEligible ? 'Eligible' : 'Disabled'}</td><td><button type="button" disabled={busy || !record.semesterId} onClick={() => void toggleEligibility(record)} className="text-[var(--accent)] underline disabled:opacity-40">{record.isEligible ? 'Deactivate' : 'Reactivate'}</button></td></tr>;
           })}</tbody></table>
           {visibleRecords.length === 0 && <p className="py-4 text-xs text-[var(--muted)]">No student records match these filters.</p>}</div>
       </>}
