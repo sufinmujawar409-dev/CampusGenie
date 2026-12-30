@@ -194,6 +194,7 @@ chatRouter.post(
             priorMessages,
             userContent: parsed.content,
             courseId: req.user!.registeredCourseId,
+            assignedCourseIds: req.user!.assignedCourseIds,
             signal: abortController.signal,
             onToken: (delta) => {
               emittedAnyToken = true;
@@ -483,6 +484,8 @@ conversationsRouter.post(
           role: req.user!.role,
           priorMessages,
           userContent: targetUserMsg.content,
+          courseId: req.user!.registeredCourseId,
+          assignedCourseIds: req.user!.assignedCourseIds,
         });
         content = result.text;
         refused = result.refused;
