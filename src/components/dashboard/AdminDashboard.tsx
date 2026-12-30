@@ -14,6 +14,7 @@ import {
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   AppView,
+  AcademicCourse,
   AuditLog,
   DocumentRecord,
   ModelConfig,
@@ -94,6 +95,11 @@ export function AdminDashboard({
 
   const [dashboardTab, setDashboardTab] = useState<'overview' | 'research'>('overview');
   const [researchBadgeCount, setResearchBadgeCount] = useState(0);
+  const [academicCourses, setAcademicCourses] = useState<AcademicCourse[]>([]);
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
+  const [teacherCourseDraft, setTeacherCourseDraft] = useState<string[]>([]);
+  const [teacherCoursesLoading, setTeacherCoursesLoading] = useState(false);
+  const [teacherCoursesSaving, setTeacherCoursesSaving] = useState(false);
 
   const [liveUsers, setLiveUsers] = useState<PublicUser[]>([]);
   const [livePendingDocs, setLivePendingDocs] = useState<BackendPendingDoc[]>([]);
@@ -118,6 +124,7 @@ export function AdminDashboard({
 
     const [usersRes, docsRes, logsRes, limitsRes, modelsRes] = await Promise.allSettled([
       apiClient.get<{ users: PublicUser[] }>('/admin/users'),
+      apiClient.get<{ courses: AcademicCourse[] }>('/academics/courses'),
       apiClient.get<{ documents: BackendPendingDoc[] }>('/admin/documents/pending'),
       apiClient.get<{ logs: BackendAuditLog[] }>('/admin/audit-logs'),
       apiClient.get<{ limits: UsageLimits }>('/admin/usage-limits'),
@@ -125,10 +132,17 @@ export function AdminDashboard({
     ]);
 
     const errors: string[] = [];
+
     if (usersRes.status === 'fulfilled') {
       setLiveUsers(Array.isArray(usersRes.value?.users) ? usersRes.value.users : []);
     } else {
       errors.push('users');
+    }
+
+    if (coursesRes.status === 'fulfilled') {
+      setAcademicCourses(Array.isArray(coursesRes.value?.courses) ? coursesRes.value.courses : []);
+    } else {
+      errors.push('academic courses');
     }
 
     if (docsRes.status === 'fulfilled') {
@@ -210,6 +224,38 @@ export function AdminDashboard({
       });
     } finally {
       setProvisioning(false);
+    }
+  };
+
+  const selectedTeacher = liveUsers.find((user) => user.id === selectedTeacherId && user.role === 'TEACHER');
+
+  useEffect(() => {
+    if (!selectedTeacherId) {
+      setTeacherCourseDraft([]);
+      return;
+    }
+    const teacher = liveUsers.find((user) => user.id === selectedTeacherId && user.role === 'TEACHER');
+    setTeacherCourseDraft(teacher?.assignedCourseIds ?? []);
+  }, [selectedTeacherId, liveUsers]);
+
+  const handleSaveTeacherCourses = async () => {
+    if (!isLiveAdmin || !selectedTeacher || teacherCoursesSaving) return;
+    setTeacherCoursesSaving(true);
+    setActionFeedback(null);
+    try {
+      const result = await apiClient.put<{ teacher: PublicUser }>(
+        `/academics/teachers/${encodeURIComponent(selectedTeacher.id)}/courses`,
+        { courseIds: teacherCourseDraft },
+      );
+      if (result?.teacher) {
+        setLiveUsers((current) => current.map((user) => user.id === result.teacher.id ? result.teacher : user));
+        setActionFeedback({ ok: true, text: `Saved ${teacherCourseDraft.length} course assignment(s) for ${result.teacher.name}.` });
+        onNotify('Teacher course assignments saved.');
+      }
+    } catch (err) {
+      setActionFeedback({ ok: false, text: err instanceof ApiError ? err.message : 'Unable to save teacher course assignments.' });
+    } finally {
+      setTeacherCoursesSaving(false);
     }
   };
 
@@ -816,6 +862,41 @@ export function AdminDashboard({
                 {isLiveAdmin ? `Create ${newRole} Account` : 'Provisioning Requires Live Admin'}
               </button>
             </form>
+          </section>
+
+          {/* Admin-managed teacher course assignments */}
+          <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
+            <div className="flex items-center gap-2 border-b border-[var(--line)] pb-3">
+              <Users className="h-4 w-4 text-[var(--accent)]" />
+              <h2 className="font-display text-lg font-semibold text-[var(--ink)]">Teacher Course Management</h2>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-[var(--muted)]">Select a teacher and choose the Academic Hub courses they are allowed to manage. These assignments also limit their college-document access.</p>
+            {!isLiveAdmin ? (
+              <p className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">Sign in with an Admin account to manage teacher course assignments.</p>
+            ) : (
+              <div className="mt-3 space-y-3">
+                <label className="block text-xs font-semibold text-[var(--ink-secondary)]" htmlFor="teacher-course-account">Teacher account</label>
+                <select id="teacher-course-account" value={selectedTeacherId} onChange={(event) => setSelectedTeacherId(event.target.value)} className="cg-input h-10 w-full px-3 text-xs">
+                  <option value="">Choose a teacher</option>
+                  {liveUsers.filter((user) => user.role === 'TEACHER').map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name} — {teacher.email}</option>)}
+                </select>
+                {selectedTeacher ? (
+                  <>
+                    <div className="space-y-2">
+                      {academicCourses.filter((course) => course.status === 'ACTIVE').map((course) => (
+                        <label key={course.id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs">
+                          <input type="checkbox" checked={teacherCourseDraft.includes(course.id)} onChange={(event) => setTeacherCourseDraft((current) => event.target.checked ? [...current, course.id] : current.filter((id) => id !== course.id))} className="mt-0.5 accent-[var(--accent)]" />
+                          <span><span className="font-semibold text-[var(--ink)]">{course.code}</span><span className="ml-1.5 text-[var(--muted)]">{course.name}</span></span>
+                        </label>
+                      ))}
+                      {academicCourses.filter((course) => course.status === 'ACTIVE').length === 0 && <p className="text-xs text-[var(--muted)]">No active Academic Hub courses found. Add or activate courses first.</p>}
+                    </div>
+                    <p className="text-[11px] text-[var(--muted)]">Selected: {teacherCourseDraft.length} course(s). Changes take effect after saving.</p>
+                    <button type="button" onClick={() => void handleSaveTeacherCourses()} disabled={teacherCoursesSaving || academicCourses.filter((course) => course.status === 'ACTIVE').length === 0} className="cg-btn cg-btn-solid h-9 w-full text-xs font-semibold disabled:opacity-50">{teacherCoursesSaving ? 'Saving assignments…' : 'Save Teacher Courses'}</button>
+                  </>
+                ) : <p className="rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">Choose a teacher to view and update their course assignments.</p>}
+              </div>
+            )}
           </section>
 
           <AdminSecurityPanel
