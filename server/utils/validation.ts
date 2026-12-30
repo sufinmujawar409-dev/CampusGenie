@@ -293,6 +293,25 @@ export const adminCreateUserSchema = z
   })
   .strict();
 
+export const studentRosterImportSchema = z
+  .object({
+    records: z.array(
+      z.object({
+        collegeStudentId: z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9._/-]+$/),
+        fullName: z.string().trim().min(2).max(80),
+        courseId: z.string().trim().min(2).max(120),
+        isEligible: z.boolean().default(true),
+      }).strict(),
+    ).min(1).max(1000),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const ids = value.records.map((record) => record.collegeStudentId.toUpperCase());
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Duplicate college student IDs in this import.', path: ['records'] });
+    }
+  });
+
 export const adminUpdateUserSchema = z
   .object({
     name: z.string().trim().min(2).max(80).optional(),
