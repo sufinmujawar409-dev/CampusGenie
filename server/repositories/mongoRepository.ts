@@ -896,7 +896,7 @@ export class MongoRepository implements CampusGenieRepository {
       { $set: { courseId, updatedAt } },
     );
     if (result.matchedCount === 0) return null;
-    await this.col<DocumentChunkEntity>('documentChunks').updateMany(
+    await this.col<WithStringId<DocumentChunkEntity>>('documentChunks').updateMany(
       { collegeId: COLLEGE_ID, documentId },
       { $set: { courseId, updatedAt } },
     );
