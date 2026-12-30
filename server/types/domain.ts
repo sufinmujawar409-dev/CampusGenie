@@ -45,6 +45,8 @@ export interface UserEntity {
   registeredCourseId?: string | null;
   registeredSemesterId?: string | null;
   registeredAcademicYear?: string | null;
+  /** Academic Hub course IDs assigned by Admin to teachers. */
+  assignedCourseIds?: string[];
   // CG-ADMIN-1: Admin security, passcode hash/fingerprint, and lockout fields (never exposed publicly)
   emailVerifiedAt?: string | null;
   adminPasscodeHash?: string | null;
