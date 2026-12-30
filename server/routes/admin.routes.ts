@@ -639,6 +639,46 @@ adminRouter.post(
         return;
       }
 
+      // Older manual knowledge entries were created with NOT_INDEXED even though
+      // they are waiting for Admin review. Normalize only that safe manual-entry
+      // state before claiming approval; never bypass the uploaded-PDF scan workflow.
+      if (
+        doc.sourceType === 'MANUAL' &&
+        currentVersion.processingState === 'NOT_INDEXED'
+      ) {
+        const normalizedAt = new Date().toISOString();
+        const normalized = await repo.updateDocumentProcessingState(
+          doc.id,
+          currentVersion.versionId,
+          { processingState: 'PENDING_APPROVAL', updatedAt: normalizedAt },
+        );
+        if (!normalized) {
+          sendError(
+            res,
+            409,
+            'VALIDATION_ERROR',
+            'Manual entry state could not be prepared for Admin review. Refresh the queue and retry.',
+          );
+          return;
+        }
+        currentVersion.processingState = 'PENDING_APPROVAL';
+      }
+
+      // Metadata-only PDF submissions have no quarantined file to inspect or index.
+      // They must be replaced by a real PDF upload before approval.
+      if (
+        doc.sourceType !== 'MANUAL' &&
+        currentVersion.storageKey.startsWith('private-pending/')
+      ) {
+        sendError(
+          res,
+          409,
+          'VALIDATION_ERROR',
+          'This is a metadata-only submission. Upload the actual PDF file before approving it.',
+        );
+        return;
+      }
+
       if (
         currentVersion.processingState &&
         currentVersion.processingState !== 'PENDING_APPROVAL'
