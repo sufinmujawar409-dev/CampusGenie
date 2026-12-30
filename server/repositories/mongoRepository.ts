@@ -38,6 +38,7 @@ import {
   UsageCounterEntity,
   UsageLimitsEntity,
   UserEntity,
+  StudentRosterRecord,
 } from '../types/domain';
 import { escapeRegex } from '../utils/security';
 import { CampusGenieRepository, DuplicateResourceError } from './interfaces';
@@ -113,6 +114,9 @@ interface AdminSetupTokenDoc {
   expiresAt: Date;
   verifiedAt: string | null;
   usedAt: string | null;
+  failedAttempts?: number;
+  resendCount?: number;
+  lastSentAt?: string | null;
 }
 
 interface ExportJobDoc {
@@ -266,6 +270,40 @@ export class MongoRepository implements CampusGenieRepository {
     }
   }
 
+  async listStudentRoster(): Promise<StudentRosterRecord[]> {
+    const docs = await this.col<WithStringId<StudentRosterRecord>>('studentRoster')
+      .find({ collegeId: COLLEGE_ID })
+      .sort({ _id: 1 })
+      .toArray();
+    return fromDocList(docs);
+  }
+
+  async findStudentRosterRecord(collegeStudentId: string): Promise<StudentRosterRecord | null> {
+    const exactId = collegeStudentId.trim();
+    const doc = await this.col<WithStringId<StudentRosterRecord>>('studentRoster').findOne({
+      _id: exactId,
+      collegeId: COLLEGE_ID,
+    });
+    return fromDocId(doc);
+  }
+
+  async saveStudentRosterRecords(records: StudentRosterRecord[]): Promise<number> {
+    if (records.length === 0) return 0;
+    const operations = records.map((record) => {
+      const exactId = record.id.trim();
+      const { id: _id, ...rest } = record;
+      return {
+        updateOne: {
+          filter: { _id: exactId, collegeId: COLLEGE_ID },
+          update: { $set: { ...rest, id: exactId, collegeId: COLLEGE_ID } },
+          upsert: true,
+        },
+      };
+    });
+    const result = await this.col<StudentRosterRecord & { _id: string }>('studentRoster').bulkWrite(operations);
+    return result.upsertedCount + result.modifiedCount;
+  }
+
   // Atomic one-time Admin bootstrap lock via appSettings unique _id
   async hasAdminBootstrapLock(): Promise<boolean> {
     const lock = await this.col<AppSettingDoc>('appSettings').findOne({
@@ -325,6 +363,9 @@ export class MongoRepository implements CampusGenieRepository {
       expiresAt: new Date(record.expiresAt),
       verifiedAt: record.verifiedAt,
       usedAt: record.usedAt,
+      failedAttempts: record.failedAttempts ?? 0,
+      resendCount: record.resendCount ?? 0,
+      lastSentAt: record.lastSentAt ?? record.createdAt,
     };
     await this.col<AdminSetupTokenDoc>('adminSetupTokens').insertOne(doc);
   }
@@ -342,7 +383,55 @@ export class MongoRepository implements CampusGenieRepository {
       expiresAt: doc.expiresAt.toISOString(),
       verifiedAt: doc.verifiedAt,
       usedAt: doc.usedAt,
+      failedAttempts: doc.failedAttempts ?? 0,
+      resendCount: doc.resendCount ?? 0,
+      lastSentAt: doc.lastSentAt ?? doc.createdAt,
     };
+  }
+
+  async findLatestStudentEmailOtp(email: string): Promise<AdminSetupTokenEntity | null> {
+    const doc = await this.col<AdminSetupTokenDoc>('adminSetupTokens').findOne(
+      { purpose: 'STUDENT_EMAIL_VERIFY', email: email.trim().toLowerCase(), usedAt: null },
+      { sort: { createdAt: -1 } },
+    );
+    if (!doc) return null;
+    return { tokenHash: doc._id, purpose: doc.purpose, email: doc.email, userId: doc.userId, invitedBy: doc.invitedBy, createdAt: doc.createdAt, expiresAt: doc.expiresAt.toISOString(), verifiedAt: doc.verifiedAt, usedAt: doc.usedAt, failedAttempts: doc.failedAttempts ?? 0, resendCount: doc.resendCount ?? 0, lastSentAt: doc.lastSentAt ?? doc.createdAt };
+  }
+
+  async claimStudentEmailOtpResend(hash: string, now: string, cooldownMs: number, maxResends: number): Promise<boolean> {
+    const nowDate = new Date(now);
+    const cutoff = new Date(nowDate.getTime() - cooldownMs);
+    const result = await this.col<AdminSetupTokenDoc>('adminSetupTokens').updateOne(
+      {
+        _id: hash,
+        purpose: 'STUDENT_EMAIL_VERIFY',
+        usedAt: null,
+        resendCount: { $lt: maxResends },
+        $or: [
+          { lastSentAt: { $lte: cutoff.toISOString() } },
+          { lastSentAt: { $exists: false }, createdAt: { $lte: cutoff.toISOString() } },
+        ],
+      },
+      { $set: { usedAt: now, lastSentAt: now }, $inc: { resendCount: 1 } },
+    );
+    return result.modifiedCount === 1;
+  }
+
+  async rollbackStudentEmailOtpResend(hash: string, claimedAt: string, previousLastSentAt: string, previousResendCount: number): Promise<boolean> {
+    const result = await this.col<AdminSetupTokenDoc>('adminSetupTokens').updateOne(
+      { _id: hash, purpose: 'STUDENT_EMAIL_VERIFY', usedAt: claimedAt },
+      { $set: { usedAt: null, lastSentAt: previousLastSentAt, resendCount: previousResendCount } },
+    );
+    return result.modifiedCount === 1;
+  }
+
+  async incrementStudentEmailOtpAttempts(hash: string, maxAttempts: number): Promise<number | null> {
+    const doc = await this.col<AdminSetupTokenDoc>('adminSetupTokens').findOneAndUpdate(
+      { _id: hash, purpose: 'STUDENT_EMAIL_VERIFY', usedAt: null, expiresAt: { $gt: new Date() }, failedAttempts: { $lt: maxAttempts } },
+      { $inc: { failedAttempts: 1 } },
+      { returnDocument: 'after' },
+    );
+    return doc ? (doc.failedAttempts ?? 0) : null;
   }
 
   async markAdminSetupTokenVerified(
@@ -801,6 +890,19 @@ export class MongoRepository implements CampusGenieRepository {
     return this.assembleDocument(meta);
   }
 
+  async updateDocumentCourseScope(documentId: string, courseId: string, updatedAt: string): Promise<DocumentEntity | null> {
+    const result = await this.col<DocumentMetaDoc>('documents').updateOne(
+      { _id: documentId, collegeId: COLLEGE_ID },
+      { $set: { courseId, updatedAt } },
+    );
+    if (result.matchedCount === 0) return null;
+    await this.col<WithStringId<DocumentChunkEntity>>('documentChunks').updateMany(
+      { collegeId: COLLEGE_ID, documentId },
+      { $set: { courseId, updatedAt } },
+    );
+    return this.findDocumentById(documentId);
+  }
+
   async findActiveDocumentByChecksum(checksumSha256: string): Promise<DocumentEntity | null> {
     const version = await this.col<DocumentVersionDoc>('documentVersions').findOne({
       collegeId: COLLEGE_ID,
@@ -974,7 +1076,7 @@ export class MongoRepository implements CampusGenieRepository {
         collegeId: COLLEGE_ID,
         documentId,
         approvalStatus: 'PENDING',
-        scanStatus: 'CLEAN',
+        scanStatus: { $in: ['CLEAN', 'NOT_SCANNED_PREVIEW', 'SCAN_FAILED'] },
         isCurrentApproved: false,
         $and: [
           {
@@ -1014,7 +1116,7 @@ export class MongoRepository implements CampusGenieRepository {
       reviewedBy: string;
       reviewedAt: string;
       promotedStorageKey: string;
-      secondScannedAt: string;
+      secondScannedAt: string | null;
       scanEngine: string;
     },
   ): Promise<DocumentEntity | null> {
@@ -1025,7 +1127,7 @@ export class MongoRepository implements CampusGenieRepository {
         documentId,
         approvalLockToken: lockToken,
         approvalStatus: 'PENDING',
-        scanStatus: 'CLEAN',
+        scanStatus: { $in: ['CLEAN', 'NOT_SCANNED_PREVIEW'] },
       },
       {
         $set: {
@@ -1245,15 +1347,20 @@ export class MongoRepository implements CampusGenieRepository {
     topK: number;
     minSimilarity: number;
     documentTypes?: Array<DocumentEntity['documentType']>;
+    courseIds?: string[];
   }): Promise<{
     results: Array<{ chunk: DocumentChunkEntity; score: number }>;
     engine: 'atlas-vector-search' | 'cosine-fallback';
   }> {
+    if (params.courseIds && params.courseIds.length === 0) {
+      return { results: [], engine: 'cosine-fallback' };
+    }
     const filter: Record<string, unknown> = {
       collegeId: COLLEGE_ID,
       isCurrentApproved: true,
       indexingState: 'INDEXED',
     };
+    if (params.courseIds) filter.courseId = { $in: params.courseIds };
     if (params.documentTypes && params.documentTypes.length > 0) {
       filter.documentType = { $in: params.documentTypes };
     }
@@ -1297,9 +1404,9 @@ export class MongoRepository implements CampusGenieRepository {
       // Atlas Vector Search index may not yet be provisioned in Atlas UI — fall back safely.
     }
 
-    const candidates = await this.listAllApprovedIndexedChunks({
+    const candidates = (await this.listAllApprovedIndexedChunks({
       documentTypes: params.documentTypes,
-    });
+    })).filter((chunk) => !params.courseIds || params.courseIds.includes(chunk.courseId ?? 'ALL'));
     const scored: Array<{ chunk: DocumentChunkEntity; score: number }> = [];
     for (const chunk of candidates) {
       const a = params.queryVector;

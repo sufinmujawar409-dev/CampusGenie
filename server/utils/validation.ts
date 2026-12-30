@@ -5,11 +5,11 @@ const timeSchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Time must be
 
 export const registerSchema = z
   .object({
-    name: z.string().trim().min(2).max(80),
     email: z.string().trim().email().max(160),
     password: z.string().min(8).max(128),
+    collegeStudentId: z.string().min(2).max(40),
   })
-  .strict(); // Blocks role or unexpected field injection
+  .strict(); // Official name and course are taken only from the Admin-approved roster.
 
 const adminPasscodeSchema = z
   .string()
@@ -64,6 +64,14 @@ export const adminCompletePasscodeResetSchema = z
     token: z.string().trim().min(32).max(256),
     password: z.string().min(1).max(128),
   })
+  .strict();
+
+export const verifyStudentEmailOtpSchema = z
+  .object({ email: z.string().trim().email().max(160), otp: z.string().regex(/^\d{6}$/) })
+  .strict();
+
+export const resendStudentEmailOtpSchema = z
+  .object({ email: z.string().trim().email().max(160) })
   .strict();
 
 export const loginSchema = z
@@ -236,6 +244,7 @@ export const submitDocumentMetaSchema = z
     title: z.string().trim().min(2).max(160),
     description: z.string().trim().max(1000).default(''),
     documentType: z.enum(['Handbook', 'Syllabus', 'Exam Notice', 'Calendar', 'Announcement', 'Other']),
+    courseId: z.string().trim().min(2).max(120).optional().default('ALL'),
     fileName: z
       .string()
       .trim()
@@ -264,6 +273,7 @@ export const uploadDocumentHeadersSchema = z
       .refine(noControlChars, 'Header must not contain control characters.')
       .default(''),
     documentType: z.enum(['Handbook', 'Syllabus', 'Exam Notice', 'Calendar', 'Announcement', 'Other']),
+    courseId: z.string().trim().min(2).max(120).optional().default('ALL'),
     fileName: z
       .string()
       .trim()
@@ -292,6 +302,32 @@ export const adminCreateUserSchema = z
     role: z.enum(['STUDENT', 'TEACHER', 'ADMIN']),
   })
   .strict();
+
+export const studentRosterImportSchema = z
+  .object({
+    courseId: z.string().trim().min(2).max(120),
+    semesterId: z.string().trim().min(2).max(120),
+    records: z.array(
+      z.object({
+        collegeStudentId: z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9._/-]+$/),
+        fullName: z.string().trim().min(2).max(80),
+        email: z.string().trim().email().max(160),
+        academicYear: z.string().trim().min(4).max(30),
+        isEligible: z.boolean().default(true),
+      }).strict(),
+    ).min(1).max(1000),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const exactIds = value.records.map((record) => record.collegeStudentId);
+    if (new Set(exactIds).size !== exactIds.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Duplicate Registration Numbers found in this import.', path: ['records'] });
+    }
+    const caseFoldedIds = exactIds.map((id) => id.toLowerCase());
+    if (new Set(caseFoldedIds).size !== caseFoldedIds.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Registration Numbers that differ only by letter case are ambiguous. Please correct the Excel/CSV file.', path: ['records'] });
+    }
+  });
 
 export const adminUpdateUserSchema = z
   .object({
@@ -463,6 +499,7 @@ export const KNOWLEDGE_CATEGORIES = [
 export const createManualEntrySchema = z
   .object({
     category: z.enum(KNOWLEDGE_CATEGORIES),
+    courseId: z.string().trim().min(2).max(120).optional().default('ALL'),
     title: z.string().trim().min(3).max(180),
     description: z.string().trim().min(10).max(5000),
     sourceTitle: z.string().trim().min(2).max(160),
@@ -702,6 +739,14 @@ export const researchReviewActionSchema = z
       });
     }
   });
+
+export const classifyLegacyDocumentSchema = z.object({
+  courseId: z.string().trim().min(2).max(120),
+}).strict();
+
+export const assignTeacherCoursesSchema = z.object({
+  courseIds: z.array(z.string().trim().min(2).max(120)).max(30),
+}).strict();
 
 export const updateStudentAcademicProfileSchema = z
   .object({

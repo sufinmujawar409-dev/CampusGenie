@@ -15,6 +15,7 @@ import {
 } from '../types/domain';
 import { sendError, sendSuccess } from '../utils/apiResponse';
 import { recordAudit } from '../utils/helpers';
+import { toPublicUser } from '../utils/security';
 import {
   createAcademicSubmissionSchema,
   createCourseSchema,
@@ -26,6 +27,7 @@ import {
   updateResearchSourceSchema,
   updateSemesterSchema,
   updateStudentAcademicProfileSchema,
+  assignTeacherCoursesSchema,
   updateSubjectSchema,
 } from '../utils/validation';
 
@@ -50,8 +52,18 @@ academicsRouter.get('/courses', async (req: AuthenticatedRequest, res: Response,
 
     const role = req.user!.role;
     if (role === 'STUDENT') {
-      const courses = await repo.listAcademicCourses({ status: 'ACTIVE' });
-      sendSuccess(res, { courses }, 'Active courses retrieved');
+      const courseId = req.user!.registeredCourseId;
+      const course = courseId ? await repo.findAcademicCourseById(courseId) : null;
+      const courses = course?.status === 'ACTIVE' ? [course] : [];
+      sendSuccess(res, { courses }, 'Registered course retrieved');
+      return;
+    }
+
+    if (role === 'TEACHER') {
+      const assignedIds = req.user!.assignedCourseIds ?? [];
+      const assigned = await Promise.all(assignedIds.map((id) => repo.findAcademicCourseById(id)));
+      const courses = assigned.filter((course): course is NonNullable<typeof course> => Boolean(course && course.status === 'ACTIVE'));
+      sendSuccess(res, { courses }, 'Assigned courses retrieved');
       return;
     }
 
@@ -186,7 +198,13 @@ academicsRouter.get(
     try {
       const repo = getRepository();
       const course = await repo.findAcademicCourseById(req.params.courseId);
-      if (!course || (req.user!.role === 'STUDENT' && course.status !== 'ACTIVE')) {
+      if (
+        !course ||
+        (req.user!.role === 'STUDENT' &&
+          (course.status !== 'ACTIVE' || course.id !== req.user!.registeredCourseId)) ||
+        (req.user!.role === 'TEACHER' &&
+          !(req.user!.assignedCourseIds ?? []).includes(course.id))
+      ) {
         sendError(res, 404, 'NOT_FOUND', 'Course not found.');
         return;
       }
@@ -326,7 +344,14 @@ academicsRouter.get(
       const repo = getRepository();
       const course = await repo.findAcademicCourseById(req.params.courseId);
       const semester = await repo.findAcademicSemesterById(req.params.semesterId);
-      if (!course || !semester || semester.courseId !== course.id) {
+      if (
+        !course ||
+        !semester ||
+        semester.courseId !== course.id ||
+        (req.user!.role === 'STUDENT' && course.id !== req.user!.registeredCourseId) ||
+        (req.user!.role === 'TEACHER' &&
+          !(req.user!.assignedCourseIds ?? []).includes(course.id))
+      ) {
         sendError(res, 404, 'NOT_FOUND', 'Course or semester not found.');
         return;
       }
@@ -358,17 +383,23 @@ academicsRouter.get('/subjects/:id', async (req: AuthenticatedRequest, res: Resp
       sendError(res, 404, 'NOT_FOUND', 'Subject not found.');
       return;
     }
-    if (req.user!.role === 'STUDENT') {
+    if (req.user!.role !== 'ADMIN') {
       const [course, semester] = await Promise.all([
         repo.findAcademicCourseById(subject.courseId),
         repo.findAcademicSemesterById(subject.semesterId),
       ]);
+      const hasCourseAccess =
+        req.user!.role === 'STUDENT'
+          ? subject.courseId === req.user!.registeredCourseId
+          : (req.user!.assignedCourseIds ?? []).includes(subject.courseId);
       if (
         !course ||
         !semester ||
+        !hasCourseAccess ||
+        semester.courseId !== course.id ||
         course.status !== 'ACTIVE' ||
-        semester.publicationStatus !== 'APPROVED' ||
-        subject.publicationStatus !== 'APPROVED'
+        (req.user!.role === 'STUDENT' &&
+          (semester.publicationStatus !== 'APPROVED' || subject.publicationStatus !== 'APPROVED'))
       ) {
         sendError(res, 404, 'NOT_FOUND', 'Subject not found.');
         return;
@@ -540,6 +571,73 @@ academicsRouter.patch(
   },
 );
 
+// Teachers receive only courses assigned by Admin; Admins can inspect all active courses.
+academicsRouter.get('/my-teaching-courses', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const repo = getRepository();
+    if (req.user!.role === 'ADMIN') {
+      const courses = await repo.listAcademicCourses({ status: 'ACTIVE' });
+      sendSuccess(res, { courses }, 'Teaching courses retrieved');
+      return;
+    }
+    if (req.user!.role !== 'TEACHER') {
+      sendError(res, 403, 'FORBIDDEN', 'Only teachers can access teaching assignments.');
+      return;
+    }
+    const assignedIds = req.user!.assignedCourseIds ?? [];
+    const courses = (await Promise.all(assignedIds.map((id) => repo.findAcademicCourseById(id))))
+      .filter((course): course is NonNullable<typeof course> => Boolean(course && course.status === 'ACTIVE'));
+    sendSuccess(res, { courses }, 'Teaching courses retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ===== Admin-managed Teacher Course Assignments =====
+
+academicsRouter.put(
+  '/teachers/:teacherId/courses',
+  sensitiveActionLimiter,
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const parsed = assignTeacherCoursesSchema.parse(req.body);
+      const repo = getRepository();
+      const teacher = await repo.findUserById(req.params.teacherId);
+      if (!teacher || teacher.role !== 'TEACHER') {
+        sendError(res, 404, 'NOT_FOUND', 'Teacher account not found.');
+        return;
+      }
+      const uniqueCourseIds = [...new Set(parsed.courseIds)];
+      const courses = await Promise.all(uniqueCourseIds.map((id) => repo.findAcademicCourseById(id)));
+      if (courses.some((course) => !course || course.status !== 'ACTIVE')) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Every assigned course must exist and be active.');
+        return;
+      }
+      const updated = await repo.updateUser(teacher.id, {
+        assignedCourseIds: uniqueCourseIds,
+        updatedAt: new Date().toISOString(),
+      });
+      if (!updated) {
+        sendError(res, 404, 'NOT_FOUND', 'Teacher account not found.');
+        return;
+      }
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'TEACHER_COURSES_ASSIGNED',
+        targetType: 'USER',
+        targetId: teacher.id,
+        summary: `Updated teacher course assignments (${uniqueCourseIds.length} courses).`,
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { teacher: toPublicUser(updated) }, 'Teacher course assignments updated');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 // ===== Student Registered Academic Profile (separate from browsing selection) =====
 
 academicsRouter.get('/my-profile', async (req: AuthenticatedRequest, res: Response, next) => {
@@ -590,10 +688,40 @@ academicsRouter.patch('/my-profile', async (req: AuthenticatedRequest, res: Resp
   try {
     const parsed = updateStudentAcademicProfileSchema.parse(req.body);
     const repo = getRepository();
+    const currentUser = await repo.findUserById(req.user!.id);
+    if (!currentUser) {
+      sendError(res, 404, 'NOT_FOUND', 'User not found.');
+      return;
+    }
 
-    let courseId: string | null = parsed.registeredCourseId ?? null;
-    let semesterId: string | null = parsed.registeredSemesterId ?? null;
-    let academicYear: string | null = parsed.registeredAcademicYear ?? null;
+    if (req.user!.role === 'STUDENT' && !currentUser.registeredCourseId) {
+      sendError(res, 403, 'FORBIDDEN', 'Your registered course is missing. Contact Admin to correct your student profile.');
+      return;
+    }
+
+    if (
+      req.user!.role === 'STUDENT' &&
+      parsed.registeredCourseId !== undefined &&
+      parsed.registeredCourseId !== (currentUser.registeredCourseId ?? null)
+    ) {
+      sendError(res, 403, 'FORBIDDEN', 'Students cannot change their registered course. Contact Admin for an approved correction.');
+      return;
+    }
+
+    let courseId: string | null =
+      req.user!.role === 'STUDENT'
+        ? currentUser.registeredCourseId ?? null
+        : parsed.registeredCourseId !== undefined
+          ? parsed.registeredCourseId
+          : currentUser.registeredCourseId ?? null;
+    let semesterId: string | null =
+      parsed.registeredSemesterId !== undefined
+        ? parsed.registeredSemesterId
+        : currentUser.registeredSemesterId ?? null;
+    let academicYear: string | null =
+      parsed.registeredAcademicYear !== undefined
+        ? parsed.registeredAcademicYear
+        : currentUser.registeredAcademicYear ?? null;
 
     if (courseId) {
       const course = await repo.findAcademicCourseById(courseId);
@@ -680,6 +808,14 @@ academicsRouter.post(
     try {
       const parsed = createAcademicSubmissionSchema.parse(req.body);
       const repo = getRepository();
+      const teacherCourseIds = req.user!.assignedCourseIds ?? [];
+      const requireTeacherCourse = (courseId: string) => {
+        if (req.user!.role === 'TEACHER' && !teacherCourseIds.includes(courseId)) {
+          sendError(res, 403, 'FORBIDDEN', 'You can submit academic changes only for courses assigned by Admin.');
+          return false;
+        }
+        return true;
+      };
 
       // Validate proposedData strictly against the target entity schema
       let validatedData: Record<string, unknown>;
@@ -692,10 +828,12 @@ academicsRouter.post(
             sendError(res, 400, 'VALIDATION_ERROR', 'targetId is required for UPDATE_COURSE.');
             return;
           }
-          if (!(await repo.findAcademicCourseById(parsed.targetId))) {
+          const targetCourse = await repo.findAcademicCourseById(parsed.targetId);
+          if (!targetCourse) {
             sendError(res, 404, 'NOT_FOUND', 'Target course not found.');
             return;
           }
+          if (!requireTeacherCourse(targetCourse.id)) return;
           validatedData = updateCourseSchema.parse(parsed.proposedData);
           break;
         case 'CREATE_SEMESTER':
@@ -703,16 +841,23 @@ academicsRouter.post(
             sendError(res, 400, 'VALIDATION_ERROR', 'A valid courseId is required for CREATE_SEMESTER.');
             return;
           }
+          if (!requireTeacherCourse(parsed.courseId)) return;
           validatedData = {
             ...createSemesterSchema.parse(parsed.proposedData),
             publicationStatus: 'PENDING',
           };
           break;
         case 'UPDATE_SEMESTER':
-          if (!parsed.targetId || !(await repo.findAcademicSemesterById(parsed.targetId))) {
+          if (!parsed.targetId) {
             sendError(res, 404, 'NOT_FOUND', 'Target semester not found.');
             return;
           }
+          const targetSemester = await repo.findAcademicSemesterById(parsed.targetId);
+          if (!targetSemester) {
+            sendError(res, 404, 'NOT_FOUND', 'Target semester not found.');
+            return;
+          }
+          if (!requireTeacherCourse(targetSemester.courseId)) return;
           validatedData = updateSemesterSchema.parse(parsed.proposedData);
           break;
         case 'CREATE_SUBJECT': {
@@ -725,19 +870,27 @@ academicsRouter.post(
             sendError(res, 400, 'VALIDATION_ERROR', 'Semester does not belong to the specified course.');
             return;
           }
+          if (!requireTeacherCourse(parsed.courseId)) return;
           validatedData = {
             ...createSubjectSchema.parse(parsed.proposedData),
             publicationStatus: 'PENDING',
           };
           break;
         }
-        case 'UPDATE_SUBJECT':
-          if (!parsed.targetId || !(await repo.findAcademicSubjectById(parsed.targetId))) {
+        case 'UPDATE_SUBJECT': {
+          if (!parsed.targetId) {
             sendError(res, 404, 'NOT_FOUND', 'Target subject not found.');
             return;
           }
+          const targetSubject = await repo.findAcademicSubjectById(parsed.targetId);
+          if (!targetSubject) {
+            sendError(res, 404, 'NOT_FOUND', 'Target subject not found.');
+            return;
+          }
+          if (!requireTeacherCourse(targetSubject.courseId)) return;
           validatedData = updateSubjectSchema.parse(parsed.proposedData);
           break;
+        }
       }
 
       const now = new Date().toISOString();
@@ -1052,6 +1205,34 @@ academicsRouter.get(
         typeof req.query.courseCode === 'string' && req.query.courseCode.trim()
           ? req.query.courseCode.trim()
           : undefined;
+      if (req.user!.role === 'TEACHER') {
+        const assignedIds = req.user!.assignedCourseIds ?? [];
+        const assignedCourses = (await Promise.all(
+          assignedIds.map((id) => repo.findAcademicCourseById(id)),
+        )).filter((course): course is NonNullable<typeof course> => Boolean(course));
+        const assignedCodes = assignedCourses.map((course) => course.code.toUpperCase());
+        if (courseCode && !assignedCodes.includes(courseCode.toUpperCase())) {
+          sendError(res, 403, 'FORBIDDEN', 'You can view research sources only for courses assigned by Admin.');
+          return;
+        }
+        const allowedCourseCodes = new Set(assignedCodes);
+        const candidateSources = courseCode
+          ? await repo.listAcademicResearchSources({ courseCode })
+          : (await Promise.all(
+              assignedCourses.map((course) =>
+                repo.listAcademicResearchSources({ courseCode: course.code }),
+              ),
+            )).flat();
+        // The repository also includes courseCode='ALL' for broad college-wide
+        // lookups. Teacher research-source listings are course-specific, so
+        // remove those global records and retain only explicitly assigned codes.
+        const sources = candidateSources.filter((source) =>
+          allowedCourseCodes.has(source.courseCode.toUpperCase()) &&
+          (!courseCode || source.courseCode.toUpperCase() === courseCode.toUpperCase()),
+        );
+        sendSuccess(res, { sources }, 'Assigned-course research sources retrieved');
+        return;
+      }
       const sources = await repo.listAcademicResearchSources(
         courseCode ? { courseCode } : undefined,
       );
@@ -1069,6 +1250,16 @@ academicsRouter.post(
   async (req: AuthenticatedRequest, res: Response, next) => {
     try {
       const parsed = createResearchSourceSchema.parse(req.body);
+      if (req.user!.role === 'TEACHER') {
+        const courses = await getRepository().listAcademicCourses();
+        const targetCourse = courses.find(
+          (course) => course.code.toUpperCase() === parsed.courseCode.toUpperCase(),
+        );
+        if (!targetCourse || !(req.user!.assignedCourseIds ?? []).includes(targetCourse.id)) {
+          sendError(res, 403, 'FORBIDDEN', 'You can submit research sources only for courses assigned by Admin.');
+          return;
+        }
+      }
       const now = new Date().toISOString();
       const source = await getRepository().createAcademicResearchSource({
         id: `src-${crypto.randomUUID()}`,

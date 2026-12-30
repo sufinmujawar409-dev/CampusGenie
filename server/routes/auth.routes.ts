@@ -48,7 +48,9 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resendStudentEmailOtpSchema,
   resetPasswordSchema,
+  verifyStudentEmailOtpSchema,
 } from '../utils/validation';
 
 export const authRouter = Router();
@@ -556,54 +558,188 @@ authRouter.post('/bootstrap/complete', sensitiveActionLimiter, handleBootstrapCo
 authRouter.post('/bootstrap-admin', sensitiveActionLimiter, handleBootstrapComplete);
 
 // Public signup always assigns STUDENT role; Zod .strict() rejects injected role fields.
-authRouter.post('/register', async (req: AuthenticatedRequest, res: Response, next) => {
+authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const parsed = registerSchema.parse(req.body);
     const email = normalizeEmail(parsed.email);
+    const collegeStudentId = parsed.collegeStudentId.trim();
     const repo = getRepository();
-
+    const roster = await repo.findStudentRosterRecord(collegeStudentId);
+    if (!roster || !roster.isEligible) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'This exact Registration Number was not found in the Admin-approved student roster, or the record is inactive.');
+      return;
+    }
+    const course = await repo.findAcademicCourseById(roster.courseId);
+    if (!course || course.status !== 'ACTIVE') {
+      sendError(res, 400, 'VALIDATION_ERROR', 'The course assigned to this roster record is not currently active.');
+      return;
+    }
+    const existingUsers = await repo.listUsers();
+    if (await repo.findUserByEmail(email) || existingUsers.some((candidate) =>
+      candidate.role === 'STUDENT' &&
+      candidate.collegeStudentId?.trim().toLowerCase() === collegeStudentId.toLowerCase(),
+    )) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Unable to register with this email address.');
+      return;
+    }
     const now = new Date().toISOString();
     const user: UserEntity = {
-      id: `usr-${crypto.randomUUID()}`,
-      collegeId: COLLEGE_ID,
-      name: parsed.name,
-      email,
-      passwordHash: await hashPassword(parsed.password),
-      role: 'STUDENT',
-      accountStatus: 'ACTIVE',
-      tokenVersion: 1,
-      createdAt: now,
-      updatedAt: now,
-      lastLoginAt: now,
+      id: `usr-${crypto.randomUUID()}`, collegeId: COLLEGE_ID, name: roster.fullName, email,
+      passwordHash: await hashPassword(parsed.password), role: 'STUDENT', accountStatus: 'DEACTIVATED',
+      tokenVersion: 1, createdAt: now, updatedAt: now, lastLoginAt: null,
+      collegeStudentId, registeredCourseId: roster.courseId,
+      registeredSemesterId: roster.semesterId ?? null,
+      registeredAcademicYear: roster.academicYear ?? null,
+      emailVerifiedAt: null,
     };
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex');
 
+    // Persist the verification token before the inactive account. If token storage fails,
+    // no unusable student account is left behind. If account creation fails, invalidate
+    // the token so it cannot shadow a later registration attempt.
+    await repo.saveAdminSetupToken({
+      tokenHash, purpose: 'STUDENT_EMAIL_VERIFY',
+      email, userId: user.id, invitedBy: null, createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
+      failedAttempts: 0, resendCount: 0, lastSentAt: now,
+    });
     try {
       await repo.createUser(user);
-    } catch (err) {
-      if (err instanceof DuplicateResourceError) {
-        sendError(res, 400, 'VALIDATION_ERROR', 'Unable to register with this email address.');
-        return;
-      }
-      throw err;
+    } catch (createError) {
+      await repo.consumeAdminSetupToken(tokenHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY').catch(() => null);
+      throw createError;
     }
 
-    const { token } = signAccessToken(user);
-    setSessionCookie(req, res, token);
-
+    try {
+      await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
+    } catch (deliveryError) {
+      await recordAudit({
+        actorUserId: user.id, actorRole: 'STUDENT', action: 'STUDENT_REGISTRATION_EMAIL_FAILED',
+        targetType: 'USER', targetId: user.id,
+        summary: 'Student registration email delivery failed; account remains inactive and can request a replacement OTP after the cooldown.',
+        requestId: req.requestId,
+      });
+      if (deliveryError instanceof EmailDeliveryError) {
+        sendError(res, deliveryError.statusCode, 'SERVER_ERROR', 'Your account is saved but not activated. Email delivery failed; request a new verification code after 60 seconds.');
+      } else {
+        sendError(res, 502, 'SERVER_ERROR', 'Your account is saved but not activated. Email delivery failed; request a new verification code after 60 seconds.');
+      }
+      return;
+    }
     await recordAudit({
-      actorUserId: user.id,
-      actorRole: 'STUDENT',
-      action: 'USER_REGISTERED',
-      targetType: 'USER',
-      targetId: user.id,
-      summary: 'New student account registered.',
+      actorUserId: user.id, actorRole: 'STUDENT', action: 'STUDENT_REGISTRATION_PENDING_EMAIL_VERIFICATION',
+      targetType: 'USER', targetId: user.id, summary: 'Roster-matched student registration awaiting email OTP verification.',
       requestId: req.requestId,
     });
-
-    sendSuccess(res, { user: toPublicUser(user), token }, 'Account created successfully', 201);
+    sendSuccess(res, { verificationRequired: true, emailHint: maskEmailHint(email) }, 'Verification code sent to your email.', 202);
   } catch (err) {
+    if (err instanceof DuplicateResourceError) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Unable to register with these details.');
+      return;
+    }
     next(err);
   }
+});
+
+
+authRouter.post('/resend-student-email-otp', sensitiveActionLimiter, async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const parsed = resendStudentEmailOtpSchema.parse(req.body);
+    const email = normalizeEmail(parsed.email);
+    const repo = getRepository();
+    const user = await repo.findUserByEmail(email);
+    const latest = await repo.findLatestStudentEmailOtp(email);
+    if (!user || user.role !== 'STUDENT' || user.accountStatus !== 'DEACTIVATED' || user.emailVerifiedAt || !latest || latest.userId !== user.id) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Unable to resend verification code.');
+      return;
+    }
+    if ((latest.resendCount ?? 0) >= 3) {
+      sendError(res, 429, 'RATE_LIMITED', 'Maximum resend limit reached. Please contact college support.');
+      return;
+    }
+    const now = new Date().toISOString();
+    const claimed = await repo.claimStudentEmailOtpResend(latest.tokenHash, now, 60_000, 3);
+    if (!claimed) {
+      sendError(res, 429, 'RATE_LIMITED', 'Please wait 60 seconds or try again after the current verification request finishes.');
+      return;
+    }
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex');
+    try {
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: user.id, invitedBy: null,
+        createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
+        failedAttempts: 0, resendCount: (latest.resendCount ?? 0) + 1, lastSentAt: now,
+      });
+    } catch (saveError) {
+      await repo.rollbackStudentEmailOtpResend(latest.tokenHash, now, latest.lastSentAt ?? latest.createdAt, latest.resendCount ?? 0).catch(() => false);
+      throw saveError;
+    }
+    try {
+      await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
+    } catch (deliveryError) {
+      await recordAudit({
+        actorUserId: user.id, actorRole: 'STUDENT', action: 'STUDENT_OTP_RESEND_EMAIL_FAILED',
+        targetType: 'USER', targetId: user.id,
+        summary: 'Replacement student OTP was stored but email delivery failed; another resend is available after the cooldown.',
+        requestId: req.requestId,
+      });
+      sendError(
+        res,
+        deliveryError instanceof EmailDeliveryError ? deliveryError.statusCode : 502,
+        'SERVER_ERROR',
+        'The replacement code could not be delivered. Your account remains inactive; try resending after 60 seconds.',
+      );
+      return;
+    }
+    sendSuccess(res, { verificationRequired: true, emailHint: maskEmailHint(email) }, 'A new verification code has been sent.', 202);
+  } catch (err) { next(err); }
+});
+
+authRouter.post('/verify-student-email', sensitiveActionLimiter, async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const parsed = verifyStudentEmailOtpSchema.parse(req.body);
+    const email = normalizeEmail(parsed.email);
+    const repo = getRepository();
+    const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${parsed.otp}`).digest('hex');
+    const latest = await repo.findLatestStudentEmailOtp(email);
+    if (!latest || latest.expiresAt <= new Date().toISOString() || (latest.failedAttempts ?? 0) >= 5) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid, expired, or locked. Request a new code.');
+      return;
+    }
+    if (latest.tokenHash !== tokenHash) {
+      await repo.incrementStudentEmailOtpAttempts(latest.tokenHash, 5);
+      sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid or expired.');
+      return;
+    }
+    const token = await repo.consumeAdminSetupToken(tokenHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY');
+    if (!token?.userId || token.email !== email) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid or expired.');
+      return;
+    }
+    const user = await repo.findUserById(token.userId);
+    if (!user || user.email !== email || user.role !== 'STUDENT') {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid or expired.');
+      return;
+    }
+    const activated = await repo.updateUser(user.id, {
+      accountStatus: 'ACTIVE', emailVerifiedAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    });
+    if (!activated) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Unable to activate this student account.');
+      return;
+    }
+    const { token: accessToken } = signAccessToken(activated);
+    setSessionCookie(req, res, accessToken);
+    await recordAudit({
+      actorUserId: activated.id, actorRole: 'STUDENT', action: 'STUDENT_EMAIL_VERIFIED',
+      targetType: 'USER', targetId: activated.id, summary: 'Student email verified and account activated.',
+      requestId: req.requestId,
+    });
+    sendSuccess(res, { user: toPublicUser(activated), token: accessToken }, 'Email verified. Student account activated.', 200);
+  } catch (err) { next(err); }
 });
 
 authRouter.post('/login', async (req: AuthenticatedRequest, res: Response, next) => {

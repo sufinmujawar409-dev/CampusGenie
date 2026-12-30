@@ -6,6 +6,7 @@ import { env } from '../config/env';
 import { configureStorageForTest } from '../repositories';
 import { MemoryRepository } from '../repositories/memoryRepository';
 import { issueAdminSetupToken } from '../security/adminPasscodeService';
+import { setEmailTransportFactoryForTest } from '../services/emailService';
 import {
   SESSION_COOKIE_NAME,
   computePasscodeFingerprint,
@@ -84,10 +85,126 @@ async function runTests() {
   let initialAdminId = '';
   let secondAdminPasscode = '';
   let secondAdminId = '';
-  let studentToken = '';
+  // Student token is issued only after roster match and OTP verification.
+  let verifiedStudentEmail = '';
   let teacherToken = '';
 
   try {
+    await test('Student email OTP attempt tracking locks after five incorrect attempts', async () => {
+      const createdAt = new Date().toISOString();
+      const tokenHash = crypto.randomBytes(32).toString('hex');
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email: 'otp.test@example.com',
+        userId: 'otp-test-user', invitedBy: null, createdAt,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 0, lastSentAt: createdAt,
+      });
+      const latest = await repo.findLatestStudentEmailOtp('otp.test@example.com');
+      assert.equal(latest?.tokenHash, tokenHash);
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        assert.equal(await repo.incrementStudentEmailOtpAttempts(tokenHash, 5), attempt);
+      }
+      assert.equal(await repo.incrementStudentEmailOtpAttempts(tokenHash, 5), null);
+      assert.equal((await repo.findLatestStudentEmailOtp('otp.test@example.com'))?.failedAttempts, 5);
+    });
+
+    await test('A replacement student OTP makes the previous token unusable', async () => {
+      const email = 'otp.resend@example.com';
+      const oldHash = crypto.randomBytes(32).toString('hex');
+      const newHash = crypto.randomBytes(32).toString('hex');
+      const lastSentAt = new Date(Date.now() - 61_000).toISOString();
+      const now = new Date().toISOString();
+      const expiry = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      await repo.saveAdminSetupToken({
+        tokenHash: oldHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-resend-user',
+        invitedBy: null, createdAt: lastSentAt, expiresAt: expiry, verifiedAt: null, usedAt: null,
+        failedAttempts: 0, resendCount: 0, lastSentAt,
+      });
+      assert.equal(await repo.claimStudentEmailOtpResend(oldHash, now, 60_000, 3), true);
+      await repo.saveAdminSetupToken({
+        tokenHash: newHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-resend-user',
+        invitedBy: null, createdAt: new Date(Date.now() + 2).toISOString(), expiresAt: expiry,
+        verifiedAt: null, usedAt: null, resendCount: 1, lastSentAt: now,
+      });
+      assert.equal(await repo.consumeAdminSetupToken(oldHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY'), null,
+        'The replaced OTP must already be consumed');
+      assert.equal((await repo.findLatestStudentEmailOtp(email))?.tokenHash, newHash);
+      assert.notEqual(await repo.consumeAdminSetupToken(newHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY'), null,
+        'The replacement OTP should remain usable');
+    });
+
+    await test('Concurrent OTP resend claims allow only one request', async () => {
+      const email = 'otp.concurrent@example.com';
+      const tokenHash = crypto.randomBytes(32).toString('hex');
+      const lastSentAt = new Date(Date.now() - 61_000).toISOString();
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-concurrent-user',
+        invitedBy: null, createdAt: lastSentAt, expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 0, lastSentAt,
+      });
+      const claims = await Promise.all([
+        repo.claimStudentEmailOtpResend(tokenHash, new Date().toISOString(), 60_000, 3),
+        repo.claimStudentEmailOtpResend(tokenHash, new Date().toISOString(), 60_000, 3),
+      ]);
+      assert.equal(claims.filter(Boolean).length, 1, 'Only one concurrent resend may claim the current OTP');
+      assert.equal((await repo.findAdminSetupTokenByHash(tokenHash))?.resendCount, 1);
+    });
+
+    await test('OTP resend cooldown and maximum resend count are enforced by the repository', async () => {
+      const now = new Date().toISOString();
+      const freshHash = crypto.randomBytes(32).toString('hex');
+      await repo.saveAdminSetupToken({
+        tokenHash: freshHash, purpose: 'STUDENT_EMAIL_VERIFY', email: 'otp.cooldown@example.com',
+        userId: 'otp-cooldown-user', invitedBy: null, createdAt: now,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 0, lastSentAt: now,
+      });
+      assert.equal(await repo.claimStudentEmailOtpResend(freshHash, now, 60_000, 3), false,
+        'A resend inside the 60-second cooldown must be rejected');
+
+      const cappedHash = crypto.randomBytes(32).toString('hex');
+      const oldSentAt = new Date(Date.now() - 61_000).toISOString();
+      await repo.saveAdminSetupToken({
+        tokenHash: cappedHash, purpose: 'STUDENT_EMAIL_VERIFY', email: 'otp.capped@example.com',
+        userId: 'otp-capped-user', invitedBy: null, createdAt: oldSentAt,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 3, lastSentAt: oldSentAt,
+      });
+      assert.equal(await repo.claimStudentEmailOtpResend(cappedHash, now, 60_000, 3), false,
+        'A fourth resend must be rejected');
+    });
+
+    await test('Failed OTP replacement storage restores the previous code and resend allowance', async () => {
+      const email = 'otp.rollback@example.com';
+      const tokenHash = crypto.randomBytes(32).toString('hex');
+      const lastSentAt = new Date(Date.now() - 61_000).toISOString();
+      const claimedAt = new Date().toISOString();
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-rollback-user',
+        invitedBy: null, createdAt: lastSentAt, expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 1, lastSentAt,
+      });
+      assert.equal(await repo.claimStudentEmailOtpResend(tokenHash, claimedAt, 60_000, 3), true);
+      assert.equal(await repo.rollbackStudentEmailOtpResend(tokenHash, claimedAt, lastSentAt, 1), true);
+      const restored = await repo.findLatestStudentEmailOtp(email);
+      assert.equal(restored?.tokenHash, tokenHash);
+      assert.equal(restored?.usedAt, null);
+      assert.equal(restored?.lastSentAt, lastSentAt);
+      assert.equal(restored?.resendCount, 1);
+    });
+
+    await test('Expired student email OTP cannot accumulate attempts', async () => {
+      const tokenHash = crypto.randomBytes(32).toString('hex');
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email: 'otp.expired@example.com',
+        userId: 'otp-expired-user', invitedBy: null,
+        createdAt: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+        expiresAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0,
+      });
+      assert.equal(await repo.incrementStudentEmailOtpAttempts(tokenHash, 5), null);
+    });
+
     await test('1. CSPRNG 10-digit passcode format, leading-zero support, and uniqueness', async () => {
       const sample = new Set<string>();
       let sawLeadingZero = false;
@@ -401,7 +518,7 @@ async function runTests() {
       await repo.updateUser(initialAdminId, { adminFailedAttempts: 0, adminLockedUntil: null });
     });
 
-    await test('8. Student & Teacher logins are unchanged and strictly isolated from Admin privileges', async () => {
+    await test('8. Student signup requires roster details and Teacher remains isolated from Admin privileges', async () => {
       // Role injection rejected on public registration
       const roleInjection = await reqJson(baseUrl, '/auth/register', {
         method: 'POST',
@@ -414,68 +531,211 @@ async function runTests() {
       });
       assert.equal(roleInjection.status, 400);
 
-      // Normal student registration & login (no passcode)
-      const stuReg = await reqJson<{ user: { role: string }; token: string }>(
+      // Student signup now requires an Admin-approved roster match and email OTP.
+      // Requests missing the roster identity and course must not create an active account.
+      const stuReg = await reqJson(
         baseUrl,
         '/auth/register',
         {
           method: 'POST',
           body: JSON.stringify({
             name: 'Asha Student',
-            email: 'asha.student@klebcagokak.edu.in',
+            email: 'asha.student@gmail.com',
             password: 'StudentPassword#1',
           }),
         },
         '10.10.0.8',
       );
-      assert.equal(stuReg.status, 201);
-      assert.equal(stuReg.body.data?.user.role, 'STUDENT');
-      studentToken = stuReg.body.data!.token;
+      assert.equal(stuReg.status, 400);
+      assert.equal(await repo.findUserByEmail('asha.student@gmail.com'), null);
 
-      const stuLogin = await reqJson<{ token: string }>(
+      const stuLogin = await reqJson(
         baseUrl,
         '/auth/login',
         {
           method: 'POST',
           body: JSON.stringify({
-            email: 'asha.student@klebcagokak.edu.in',
+            email: 'asha.student@gmail.com',
             password: 'StudentPassword#1',
           }),
         },
         '10.10.0.8',
       );
-      assert.equal(stuLogin.status, 200);
+      assert.equal(stuLogin.status, 401);
 
-      // Personal/non-college-domain email registered by a Student is allowed to sign in too
-      const gmailStuReg = await reqJson<{ user: { role: string } }>(
-        baseUrl,
-        '/auth/register',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            name: 'Rohan Student',
-            email: 'rohan.student@gmail.com',
-            password: 'StudentPassword#2',
-          }),
-        },
-        '10.10.0.8',
-      );
-      assert.equal(gmailStuReg.status, 201);
-      assert.equal(gmailStuReg.body.data?.user.role, 'STUDENT');
+      // Exercise the complete student signup + email OTP flow using a fake SMTP
+      // transport. No real email is sent and no real SMTP credentials are used.
+      const existingBca = (await repo.listAcademicCourses()).find((course) => course.codeNormalized === 'BCA');
+      const courseId = existingBca?.id ?? 'test-course-bca';
+      if (!existingBca) {
+        const now = new Date().toISOString();
+        await repo.createAcademicCourse({
+          id: courseId,
+          collegeId: COLLEGE_ID,
+          code: 'BCA',
+          codeNormalized: 'BCA',
+          name: 'Bachelor of Computer Applications',
+          degreeLevel: 'UG',
+          durationYears: null,
+          expectedSemesters: null,
+          description: 'Test course for student OTP registration.',
+          universityAffiliation: 'Test',
+          status: 'ACTIVE',
+          verificationStatus: 'NOT_YET_VERIFIED',
+          sourceInfo: null,
+          createdBy: initialAdminId,
+          updatedBy: initialAdminId,
+          createdAt: now,
+          updatedAt: now,
+        });
+      } else if (existingBca.status !== 'ACTIVE') {
+        await repo.updateAcademicCourse(existingBca.id, { status: 'ACTIVE' });
+      }
 
-      const gmailStuLogin = await reqJson(
-        baseUrl,
-        '/auth/login',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            email: 'rohan.student@gmail.com',
-            password: 'StudentPassword#2',
-          }),
-        },
-        '10.10.0.8',
-      );
-      assert.equal(gmailStuLogin.status, 200);
+      const studentEmail = 'otp.flow.student@gmail.com';
+      const studentId = 'CG-OTP-001';
+      const rosterNow = new Date().toISOString();
+      const existingSemester = (await repo.listAcademicSemestersByCourse(courseId))
+        .find((semester) => semester.semesterNumber === 1 && semester.academicYear === '2026-27');
+      const registeredSemester = existingSemester ?? await repo.createAcademicSemester({
+        id: 'sem-otp-flow-test',
+        collegeId: COLLEGE_ID,
+        courseId,
+        semesterNumber: 1,
+        name: 'Semester 1',
+        academicYear: '2026-27',
+        syllabusScheme: 'TEST-ROSTER-OTP',
+        publicationStatus: 'APPROVED',
+        verificationStatus: 'VERIFIED_OFFICIAL',
+        sourceInfo: null,
+        submittedBy: initialAdminId,
+        reviewedBy: initialAdminId,
+        reviewedAt: rosterNow,
+        rejectionReason: null,
+        createdAt: rosterNow,
+        updatedAt: rosterNow,
+      });
+      await repo.saveStudentRosterRecords([{
+        id: studentId,
+        collegeId: COLLEGE_ID,
+        fullName: 'Asha OTP Student',
+        courseId,
+        semesterId: registeredSemester.id,
+        semesterNumber: registeredSemester.semesterNumber,
+        email: 'official-roster@example.test',
+        academicYear: registeredSemester.academicYear,
+        isEligible: true,
+        createdAt: rosterNow,
+        updatedAt: rosterNow,
+      }]);
+
+      const originalEmailProvider = env.emailDeliveryProvider;
+      const originalSmtp = { ...env.smtp };
+      let capturedOtp = '';
+      let verifiedStudentToken = '';
+      try {
+        env.emailDeliveryProvider = 'smtp';
+        env.smtp.host = 'smtp.test.invalid';
+        env.smtp.port = 587;
+        env.smtp.user = 'sender@example.com';
+        env.smtp.appPassword = 'test-only-password';
+        env.smtp.from = 'CampusGenie <sender@example.com>';
+        env.smtp.configured = true;
+        setEmailTransportFactoryForTest(() => ({
+          sendMail: async (message) => {
+            const text = String(message.text ?? '');
+            const match = text.match(/verification code is (\d{6})/i);
+            capturedOtp = match?.[1] ?? '';
+            return { messageId: 'campusgenie-test-email', envelope: { from: 'sender@example.com', to: ['recipient@example.com'] } };
+          },
+        }));
+
+        const wrongCaseRegistration = await reqJson(
+          baseUrl,
+          '/auth/register',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              email: studentEmail,
+              password: 'StudentPassword#1',
+              collegeStudentId: studentId.toLowerCase(),
+            }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(wrongCaseRegistration.status, 400, 'Registration Number lookup must be exact and case-sensitive');
+
+        const validRegistration = await reqJson(
+          baseUrl,
+          '/auth/register',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              email: studentEmail,
+              password: 'StudentPassword#1',
+              collegeStudentId: studentId,
+            }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(validRegistration.status, 202);
+        assert.equal(validRegistration.body.data?.verificationRequired, true);
+        assert.match(capturedOtp, /^\d{6}$/);
+
+        const pendingStudent = await repo.findUserByEmail(studentEmail);
+        assert(pendingStudent);
+        assert.equal(pendingStudent.accountStatus, 'DEACTIVATED');
+        assert.equal(pendingStudent.emailVerifiedAt, null);
+        assert.equal(pendingStudent.name, 'Asha OTP Student', 'Official roster name must override signup name');
+        assert.equal(pendingStudent.registeredCourseId, courseId);
+        assert.equal(pendingStudent.registeredSemesterId, registeredSemester.id);
+        assert.equal(pendingStudent.registeredAcademicYear, registeredSemester.academicYear);
+
+        const wrongOtp = await reqJson(
+          baseUrl,
+          '/auth/verify-student-email',
+          {
+            method: 'POST',
+            body: JSON.stringify({ email: studentEmail, otp: '000000' === capturedOtp ? '111111' : '000000' }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(wrongOtp.status, 400);
+        assert.equal((await repo.findUserByEmail(studentEmail))?.accountStatus, 'DEACTIVATED');
+
+        const verifiedStudent = await reqJson<{ token: string; user: { id: string; role: string; accountStatus: string } }>(
+          baseUrl,
+          '/auth/verify-student-email',
+          {
+            method: 'POST',
+            body: JSON.stringify({ email: studentEmail, otp: capturedOtp }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(verifiedStudent.status, 200);
+        assert.equal(verifiedStudent.body.data?.user.role, 'STUDENT');
+        assert.equal(verifiedStudent.body.data?.user.accountStatus, 'ACTIVE');
+        verifiedStudentToken = verifiedStudent.body.data!.token;
+        const activatedStudent = await repo.findUserByEmail(studentEmail);
+        assert(activatedStudent?.emailVerifiedAt);
+        assert.equal(activatedStudent?.accountStatus, 'ACTIVE');
+        verifiedStudentEmail = studentEmail;
+
+        const replayedOtp = await reqJson(
+          baseUrl,
+          '/auth/verify-student-email',
+          {
+            method: 'POST',
+            body: JSON.stringify({ email: studentEmail, otp: capturedOtp }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(replayedOtp.status, 400);
+      } finally {
+        setEmailTransportFactoryForTest(null);
+        env.emailDeliveryProvider = originalEmailProvider;
+        Object.assign(env.smtp, originalSmtp);
+      }
 
       // Create Teacher directly as Admin (allowed; ADMIN is blocked there)
       const blockedAdminDirect = await reqJson(
@@ -527,9 +787,25 @@ async function runTests() {
       assert.equal(teaLogin.status, 200);
       teacherToken = teaLogin.body.data!.token;
 
-      // Student & Teacher blocked from Admin management endpoints
-      for (const tok of [studentToken, teacherToken]) {
-        const inv = await reqJson(
+      // Student & Teacher must not read Admin roster/account governance data.
+      for (const tok of [teacherToken, verifiedStudentToken]) {
+        const usersBlocked = await reqJson(
+          baseUrl,
+          '/admin/users',
+          { headers: { Authorization: `Bearer ${tok}` } },
+          '10.10.0.8',
+        );
+        assert.equal(usersBlocked.status, 403);
+
+        const rosterBlocked = await reqJson(
+          baseUrl,
+          '/admin/student-roster',
+          { headers: { Authorization: `Bearer ${tok}` } },
+          '10.10.0.8',
+        );
+        assert.equal(rosterBlocked.status, 403);
+
+        const inviteBlocked = await reqJson(
           baseUrl,
           '/admin/admins/invite',
           {
@@ -539,7 +815,7 @@ async function runTests() {
           },
           '10.10.0.8',
         );
-        assert.equal(inv.status, 403);
+        assert.equal(inviteBlocked.status, 403);
       }
 
       // Direct elevation of Teacher to ADMIN is blocked
@@ -733,6 +1009,30 @@ async function runTests() {
       assert.equal(serialized.includes('$2a$'), false);
       assert.equal(serialized.includes('$2b$'), false);
 
+      // Seed a roster-linked student account and verify Admin-only roster metadata.
+      const studentEmail = 'roster.student@example.test';
+      const studentId = 'U15EW25S0001';
+      const courseId = 'course-bca-test';
+      const registeredSemester = { id: 'semester-bca-1-test', academicYear: '2026-27' };
+      const now = new Date().toISOString();
+      await repo.createUser({
+        id: 'usr-roster-metadata-test',
+        collegeId: COLLEGE_ID,
+        name: 'Roster Student',
+        email: studentEmail,
+        passwordHash: await hashPassword('StudentPassword#123'),
+        role: 'STUDENT',
+        accountStatus: 'ACTIVE',
+        tokenVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+        lastLoginAt: now,
+        collegeStudentId: studentId,
+        registeredCourseId: courseId,
+        registeredSemesterId: registeredSemester.id,
+        registeredAcademicYear: registeredSemester.academicYear,
+      });
+
       // Verify /admin/users never leaks sensitive admin fields
       const usersRes = await reqJson<{ users: Array<Record<string, unknown>> }>(
         baseUrl,
@@ -741,6 +1041,13 @@ async function runTests() {
         '10.10.0.11',
       );
       assert.equal(usersRes.status, 200);
+      const rosterAccount = usersRes.body.data!.users.find((u) => u.email === studentEmail);
+      assert.equal(rosterAccount?.collegeStudentId, studentId, 'Admin can see exact Registration Number in roster account management');
+      assert.equal(rosterAccount?.registeredCourseId, courseId);
+      assert.equal(rosterAccount?.registeredSemesterId, registeredSemester.id);
+      assert.equal(rosterAccount?.registeredAcademicYear, registeredSemester.academicYear);
+      assert.equal(rosterAccount?.lastLoginAt, now);
+      assert.equal(rosterAccount?.accountStatus, 'ACTIVE');
       for (const u of usersRes.body.data!.users) {
         assert.equal(u.passwordHash, undefined);
         assert.equal(u.adminPasscodeHash, undefined);
@@ -972,7 +1279,7 @@ async function runTests() {
         {
           method: 'POST',
           body: JSON.stringify({
-            email: 'asha.student@klebcagokak.edu.in',
+            email: verifiedStudentEmail,
             password: 'StudentPassword#1',
           }),
         },

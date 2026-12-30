@@ -40,6 +40,25 @@ import { buildLocalDemoReply, DemoReply } from './utils/demoRouter';
 import { clearPreviewState, loadPreviewState, savePreviewState } from './utils/storage';
 import { apiClient, ApiError } from './utils/apiClient';
 
+interface ServerStudyPlanRecord {
+  id: string;
+  collegeId: typeof COLLEGE_ID;
+  userId: string;
+  title: string;
+  days: StudyPlan['days'];
+  createdAt: string;
+  updatedAt: string;
+}
+
+function toClientStudyPlan(plan: ServerStudyPlanRecord): StudyPlan {
+  return {
+    ...plan,
+    createdAt: Date.parse(plan.createdAt),
+    updatedAt: Date.parse(plan.updatedAt),
+    isPreview: false,
+  };
+}
+
 function isServerConversationId(id: string | null | undefined): boolean {
   return Boolean(id && /^conv-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(id));
 }
@@ -162,6 +181,35 @@ function AppContent() {
       setState((prev) => ({ ...prev, activeView: 'dashboard' }));
     }
   }, [effectiveRole, isVerifying, state.activeView]);
+
+  // Load the signed-in student's saved AI study plans from the backend.
+  useEffect(() => {
+    if (!isAuthenticated || !authUser || authUser.role !== 'STUDENT') return;
+    let active = true;
+    void apiClient
+      .get<{ studyPlans: ServerStudyPlanRecord[] }>('/study-plans')
+      .then((result) => {
+        if (!active || !Array.isArray(result.studyPlans)) return;
+        const serverPlans = result.studyPlans.map(toClientStudyPlan);
+        setState((prev) => ({
+          ...prev,
+          savedPlans: [
+            ...serverPlans,
+            ...prev.savedPlans.filter((plan) => plan.isPreview),
+          ],
+          activePlan:
+            !prev.activePlan.isPreview && serverPlans.some((plan) => plan.id === prev.activePlan.id)
+              ? serverPlans.find((plan) => plan.id === prev.activePlan.id)!
+              : prev.activePlan.isPreview
+                ? prev.activePlan
+                : serverPlans[0] ?? prev.activePlan,
+        }));
+      })
+      .catch(() => notify('Saved study plans could not be loaded right now.'));
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, authUser?.id, authUser?.role, notify]);
 
   // Load real role-scoped college knowledge documents from backend when authenticated
   const refreshServerDocuments = useCallback(async () => {
@@ -1079,22 +1127,38 @@ function AppContent() {
                     savedPlans: prev.savedPlans.map((p) => (p.id === updated.id ? updated : p)),
                   }))
                 }
-                onSavePlanCopy={(plan: StudyPlan) => {
+                onSavePlanCopy={async (plan: StudyPlan) => {
+                  if (isAuthenticated && authUser?.role === 'STUDENT') {
+                    try {
+                      const response = await apiClient.post<{ studyPlan: ServerStudyPlanRecord }>(
+                        '/study-plans',
+                        { title: plan.title, days: plan.days },
+                      );
+                      const saved = toClientStudyPlan(response.studyPlan);
+                      setState((prev) => ({
+                        ...prev,
+                        activePlan: saved,
+                        savedPlans: [saved, ...prev.savedPlans.filter((item) => item.id !== saved.id)],
+                      }));
+                      notify('Study plan saved to your CampusGenie account.');
+                    } catch (error) {
+                      notify(error instanceof ApiError ? error.message : 'Could not save your study plan.');
+                    }
+                    return;
+                  }
+
                   const copy: StudyPlan = {
                     ...plan,
                     id: `plan-${Date.now()}`,
                     title: plan.title.includes('(Saved') ? plan.title : `${plan.title} (Saved Preview)`,
+                    isPreview: true,
                   };
                   setState((prev) => ({
                     ...prev,
                     activePlan: copy,
                     savedPlans: [copy, ...prev.savedPlans],
-                    usageCounters: {
-                      ...prev.usageCounters,
-                      plannerUsed: prev.usageCounters.plannerUsed + 1,
-                    },
                   }));
-                  notify('Saved study plan preview in browser storage (not a database).');
+                  notify('Saved a local preview. Sign in to save plans to your account.');
                 }}
                 onReopenPlan={(planId: string) => {
                   const found = state.savedPlans.find((p) => p.id === planId);

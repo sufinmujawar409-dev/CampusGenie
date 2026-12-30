@@ -1,6 +1,5 @@
 import crypto from 'crypto';
 import dotenv from 'dotenv';
-import net from 'net';
 import path from 'path';
 import { derivePairedPreviewOrigin, parseStrictOrigin } from '../utils/origin';
 
@@ -208,158 +207,6 @@ const supabaseConfigured = Boolean(
   rawSupabaseSecretKey.length >= 20 &&
   Boolean(rawSupabaseBucket),
 );
-
-// Stage 7A/7C: ClamAV malware scanner (fail-closed, unconfigured by default)
-export type MalwareScannerMode =
-  | 'unconfigured'
-  | 'clamd-tls'
-  | 'clamd-tcp'
-  | 'https-gateway'
-  | 'http-dev-gateway';
-
-export interface ValidatedClamAvEndpoint {
-  mode: Exclude<MalwareScannerMode, 'unconfigured'>;
-  protocol: 'tls' | 'tcp' | 'https' | 'http';
-  host: string;
-  port: number;
-  url: string;
-}
-
-const PROHIBITED_SCANNER_HOSTS = new Set([
-  '0.0.0.0',
-  '::',
-  'metadata',
-  'metadata.goog',
-  'metadata.google.internal',
-  'instance-data',
-]);
-
-export function isProhibitedScannerIp(ip: string): boolean {
-  const normalized = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
-  if (!normalized) return true;
-  if (PROHIBITED_SCANNER_HOSTS.has(normalized)) return true;
-
-  // Unwrap IPv4-mapped IPv6 (e.g., ::ffff:169.254.169.254 or ::ffff:a9fe:a9fe)
-  const ipv4Candidate = normalized.startsWith('::ffff:') ? normalized.slice(7) : normalized;
-  if (net.isIPv4(ipv4Candidate)) {
-    const parts = ipv4Candidate.split('.').map(Number);
-    // 0.0.0.0/8 (unspecified) and 169.254.0.0/16 (link-local / cloud metadata)
-    if (parts[0] === 0) return true;
-    if (parts[0] === 169 && parts[1] === 254) return true;
-  }
-
-  if (net.isIPv6(normalized)) {
-    // Unspecified ::, link-local fe80::/10, and IPv4-mapped hex metadata ::ffff:a9fe:*
-    if (normalized === '::' || normalized === '0:0:0:0:0:0:0:0') return true;
-    if (/^fe[89ab][0-9a-f]:/i.test(normalized)) return true;
-    if (normalized.startsWith('::ffff:a9fe:') || normalized.startsWith('::ffff:0:')) return true;
-  }
-
-  return false;
-}
-
-export function validateMalwareScannerEndpoint(
-  rawEndpoint: string,
-  options?: { isProduction?: boolean },
-): ValidatedClamAvEndpoint | null {
-  const trimmed = rawEndpoint.trim();
-  if (!trimmed) return null;
-
-  if (trimmed.includes('\0') || /[\r\n\s]/.test(trimmed)) {
-    throw new Error('MALWARE_SCANNER_ENDPOINT must not contain whitespace or control characters.');
-  }
-
-  const prod = options?.isProduction ?? isProduction;
-
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    throw new Error('MALWARE_SCANNER_ENDPOINT must be a valid URL (tls://, tcp://, or https://).');
-  }
-
-  if (parsed.username || parsed.password) {
-    throw new Error('MALWARE_SCANNER_ENDPOINT must not embed credentials in the URL.');
-  }
-
-  const scheme = parsed.protocol.replace(':', '').toLowerCase();
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-
-  if (!host || PROHIBITED_SCANNER_HOSTS.has(host) || isProhibitedScannerIp(host)) {
-    throw new Error('MALWARE_SCANNER_ENDPOINT targets a prohibited or unsafe host address.');
-  }
-
-  if (parsed.port) {
-    const portNum = Number(parsed.port);
-    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
-      throw new Error('MALWARE_SCANNER_ENDPOINT port must be an integer between 1 and 65535.');
-    }
-  }
-
-  if (scheme === 'tls' || scheme === 'tcp') {
-    if ((parsed.pathname && parsed.pathname !== '/') || parsed.search || parsed.hash) {
-      throw new Error(
-        `MALWARE_SCANNER_ENDPOINT with ${scheme}:// must not contain a path, query, or fragment.`,
-      );
-    }
-    const port = parsed.port ? Number(parsed.port) : 3310;
-    return {
-      mode: scheme === 'tls' ? 'clamd-tls' : 'clamd-tcp',
-      protocol: scheme,
-      host,
-      port,
-      url: `${scheme}://${host}:${port}`,
-    };
-  }
-
-  if (scheme === 'https') {
-    const port = parsed.port ? Number(parsed.port) : 443;
-    return {
-      mode: 'https-gateway',
-      protocol: 'https',
-      host,
-      port,
-      url: parsed.toString(),
-    };
-  }
-
-  if (scheme === 'http') {
-    const isLoopback = host === '127.0.0.1' || host === 'localhost' || host === '::1';
-    if (prod || !isLoopback) {
-      throw new Error(
-        'MALWARE_SCANNER_ENDPOINT http:// is forbidden in production and for non-loopback hosts. Use https:// or tls://.',
-      );
-    }
-    const port = parsed.port ? Number(parsed.port) : 80;
-    return {
-      mode: 'http-dev-gateway',
-      protocol: 'http',
-      host,
-      port,
-      url: parsed.toString(),
-    };
-  }
-
-  throw new Error(
-    `Unsupported MALWARE_SCANNER_ENDPOINT scheme "${scheme}". Allowed schemes: tls://, tcp://, https:// (or loopback http:// in development).`,
-  );
-}
-
-const rawScannerProvider = (process.env.MALWARE_SCANNER_PROVIDER || 'clamav').trim().toLowerCase();
-if (rawScannerProvider !== 'clamav') {
-  throw new Error(
-    `Invalid MALWARE_SCANNER_PROVIDER "${rawScannerProvider}". Only "clamav" is approved for Stage 7.`,
-  );
-}
-const rawClamavEndpoint = (process.env.MALWARE_SCANNER_ENDPOINT || '').trim();
-const clamavParsedEndpoint = validateMalwareScannerEndpoint(rawClamavEndpoint, { isProduction });
-const clamavAuthToken = (process.env.MALWARE_SCANNER_AUTH_TOKEN || '').trim();
-const clamavTimeoutRaw = Number(process.env.MALWARE_SCANNER_TIMEOUT_MS || 15_000);
-const clamavTimeoutMs =
-  Number.isFinite(clamavTimeoutRaw) && clamavTimeoutRaw >= 1000 && clamavTimeoutRaw <= 60_000
-    ? Math.trunc(clamavTimeoutRaw)
-    : 15_000;
-const clamavConfigured = Boolean(clamavParsedEndpoint);
 
 // Stage 7A: Embedding, chunking, RAG, and retention settings
 const parseBoundedInt = (raw: string | undefined, fallback: number, min: number, max: number) => {
@@ -570,16 +417,6 @@ export const env = {
     secretKey: rawSupabaseSecretKey,
     bucket: rawSupabaseBucket || 'campusgenie-documents',
     configured: supabaseConfigured,
-  },
-  clamav: {
-    provider: 'clamav' as const,
-    endpoint: rawClamavEndpoint,
-    parsedEndpoint: clamavParsedEndpoint,
-    mode: (clamavParsedEndpoint?.mode ?? 'unconfigured') as MalwareScannerMode,
-    authToken: clamavAuthToken,
-    authTokenConfigured: Boolean(clamavAuthToken),
-    timeoutMs: clamavTimeoutMs,
-    configured: clamavConfigured,
   },
   rag: {
     embeddingModel,

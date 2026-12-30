@@ -14,6 +14,7 @@ import {
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   AppView,
+  AcademicCourse,
   AuditLog,
   DocumentRecord,
   ModelConfig,
@@ -25,6 +26,7 @@ import { apiClient, ApiError, PublicUser } from '../../utils/apiClient';
 import { formatFileSize } from '../../utils/pdfValidation';
 import { AdminResearchCenter } from './AdminResearchCenter';
 import { AdminSecurityPanel } from './AdminSecurityPanel';
+import { StudentRosterPanel } from './StudentRosterPanel';
 
 interface BackendPendingDoc {
   id: string;
@@ -89,11 +91,18 @@ export function AdminDashboard({
   onOpenAuth,
   onNotify,
 }: AdminDashboardProps) {
-  const isLiveAdmin = authenticatedUser?.role === 'ADMIN';
+  const isLiveAdmin = String(authenticatedUser?.role ?? '').toUpperCase() === 'ADMIN';
   const displayName = authenticatedUser ? authenticatedUser.name : previewUserName;
 
   const [dashboardTab, setDashboardTab] = useState<'overview' | 'research'>('overview');
   const [researchBadgeCount, setResearchBadgeCount] = useState(0);
+  const [academicCourses, setAcademicCourses] = useState<AcademicCourse[]>([]);
+  const [selectedTeacherId, setSelectedTeacherId] = useState('');
+  const [teacherCourseDraft, setTeacherCourseDraft] = useState<string[]>([]);
+  const [teacherCoursesLoading, setTeacherCoursesLoading] = useState(false);
+  const [teacherCoursesSaving, setTeacherCoursesSaving] = useState(false);
+  const [legacyDocuments, setLegacyDocuments] = useState<DocumentRecord[]>([]);
+  const [classifyingDocumentId, setClassifyingDocumentId] = useState<string | null>(null);
 
   const [liveUsers, setLiveUsers] = useState<PublicUser[]>([]);
   const [livePendingDocs, setLivePendingDocs] = useState<BackendPendingDoc[]>([]);
@@ -116,25 +125,40 @@ export function AdminDashboard({
     setLoading(true);
     setLoadError(null);
 
-    const [usersRes, docsRes, logsRes, limitsRes, modelsRes] = await Promise.allSettled([
+    const [usersRes, coursesRes, docsRes, logsRes, limitsRes, modelsRes, allDocsRes] = await Promise.allSettled([
       apiClient.get<{ users: PublicUser[] }>('/admin/users'),
+      apiClient.get<{ courses: AcademicCourse[] }>('/academics/courses'),
       apiClient.get<{ documents: BackendPendingDoc[] }>('/admin/documents/pending'),
       apiClient.get<{ logs: BackendAuditLog[] }>('/admin/audit-logs'),
       apiClient.get<{ limits: UsageLimits }>('/admin/usage-limits'),
       apiClient.get<{ config: ModelConfig }>('/admin/model-config'),
+      apiClient.get<{ documents: DocumentRecord[] }>('/documents'),
     ]);
 
     const errors: string[] = [];
+
     if (usersRes.status === 'fulfilled') {
       setLiveUsers(Array.isArray(usersRes.value?.users) ? usersRes.value.users : []);
     } else {
       errors.push('users');
     }
 
+    if (coursesRes.status === 'fulfilled') {
+      setAcademicCourses(Array.isArray(coursesRes.value?.courses) ? coursesRes.value.courses : []);
+    } else {
+      errors.push('academic courses');
+    }
+
     if (docsRes.status === 'fulfilled') {
       setLivePendingDocs(Array.isArray(docsRes.value?.documents) ? docsRes.value.documents : []);
     } else {
       errors.push('pending documents');
+    }
+
+    if (allDocsRes.status === 'fulfilled') {
+      setLegacyDocuments((allDocsRes.value?.documents ?? []).filter((doc) => !doc.courseId || doc.courseId === 'UNASSIGNED'));
+    } else {
+      errors.push('legacy document classification list');
     }
 
     if (logsRes.status === 'fulfilled') {
@@ -210,6 +234,57 @@ export function AdminDashboard({
       });
     } finally {
       setProvisioning(false);
+    }
+  };
+
+  const selectedTeacher = liveUsers.find((user) => user.id === selectedTeacherId && user.role === 'TEACHER');
+
+  useEffect(() => {
+    if (!selectedTeacherId) {
+      setTeacherCourseDraft([]);
+      return;
+    }
+    const teacher = liveUsers.find((user) => user.id === selectedTeacherId && user.role === 'TEACHER');
+    setTeacherCourseDraft(teacher?.assignedCourseIds ?? []);
+  }, [selectedTeacherId, liveUsers]);
+
+  const handleSaveTeacherCourses = async () => {
+    if (!isLiveAdmin || !selectedTeacher || teacherCoursesSaving) return;
+    setTeacherCoursesSaving(true);
+    setActionFeedback(null);
+    try {
+      const result = await apiClient.put<{ teacher: PublicUser }>(
+        `/academics/teachers/${encodeURIComponent(selectedTeacher.id)}/courses`,
+        { courseIds: teacherCourseDraft },
+      );
+      if (result?.teacher) {
+        setLiveUsers((current) => current.map((user) => user.id === result.teacher.id ? result.teacher : user));
+        setActionFeedback({ ok: true, text: `Saved ${teacherCourseDraft.length} course assignment(s) for ${result.teacher.name}.` });
+        onNotify('Teacher course assignments saved.');
+      }
+    } catch (err) {
+      setActionFeedback({ ok: false, text: err instanceof ApiError ? err.message : 'Unable to save teacher course assignments.' });
+    } finally {
+      setTeacherCoursesSaving(false);
+    }
+  };
+
+  const handleClassifyLegacyDocument = async (document: DocumentRecord, courseId: string) => {
+    if (!isLiveAdmin || classifyingDocumentId) return;
+    setClassifyingDocumentId(document.id);
+    setActionFeedback(null);
+    try {
+      await apiClient.put<{ document: DocumentRecord }>(
+        `/documents/${encodeURIComponent(document.id)}/course-scope`,
+        { courseId },
+      );
+      setLegacyDocuments((current) => current.filter((item) => item.id !== document.id));
+      setActionFeedback({ ok: true, text: `Classified "${document.title}" as ${courseId === 'ALL' ? 'common college information' : (academicCourses.find((course) => course.id === courseId)?.code ?? 'selected course')}.` });
+      onNotify('Legacy document course scope updated.');
+    } catch (err) {
+      setActionFeedback({ ok: false, text: err instanceof ApiError ? err.message : 'Unable to classify legacy document.' });
+    } finally {
+      setClassifyingDocumentId(null);
     }
   };
 
@@ -292,7 +367,7 @@ export function AdminDashboard({
         text:
           err instanceof ApiError
             ? err.message
-            : 'Document review failed. Ensure ClamAV scan and object storage gates pass.',
+            : 'Document review failed. Please check the document status and object storage availability.',
       });
     }
   };
@@ -370,11 +445,19 @@ export function AdminDashboard({
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
+              onClick={() => document.getElementById('admin-student-roster')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="cg-btn cg-btn-ghost h-10 px-4 text-[13.5px]"
+            >
+              <Users className="h-4 w-4 shrink-0" />
+              <span>Student Roster</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onOpenView('admin')}
               className="cg-btn cg-btn-solid h-10 px-4 text-[13.5px] font-semibold"
             >
               <SlidersHorizontal className="h-4 w-4 shrink-0" />
-              <span>Full Admin Console</span>
+              <span>Preview Console</span>
             </button>
             <button
               type="button"
@@ -468,6 +551,11 @@ export function AdminDashboard({
         </div>
       )}
 
+      {/* Full-width student roster is placed before the governance cards to avoid a large dead area above it. */}
+      <div className="mb-6 w-full">
+        <StudentRosterPanel courses={academicCourses} enabled={isLiveAdmin} />
+      </div>
+
       {/* System Overview Metrics */}
       <section
         aria-label="System governance overview"
@@ -508,7 +596,7 @@ export function AdminDashboard({
             {pendingDocsCount}
           </p>
           <p className="mt-1 text-xs text-[var(--muted)]">
-            Awaiting security verification &amp; sign-off
+            Awaiting Admin review and approval
           </p>
         </div>
 
@@ -644,7 +732,7 @@ export function AdminDashboard({
                   College Document Approval Queue
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--muted)]">
-                  Official documents only · Clean ClamAV scan required before promotion
+                  Official documents only · Admin approval and structural PDF validation before promotion
                 </p>
               </div>
               <button
@@ -676,7 +764,7 @@ export function AdminDashboard({
                         <div className="min-w-0">
                           <p className="font-semibold text-[var(--ink)]">{doc.title}</p>
                           <p className="font-mono-tabular mt-0.5 text-[11px] text-[var(--muted)]">
-                            {doc.documentType} · Scan: {latest?.scanStatus ?? 'PENDING_SCAN'} ·{' '}
+                            {doc.documentType} · PDF validation: structural only · Malware scan: not performed ·{' '}
                             {latest ? formatFileSize(latest.fileSizeBytes) : ''}
                           </p>
                         </div>
@@ -684,7 +772,7 @@ export function AdminDashboard({
                           <button
                             type="button"
                             onClick={() => void handleLiveDocReview(doc.id, 'approve')}
-                            className="h-7 rounded-md bg-[var(--teal)] px-2.5 font-semibold text-white"
+                            className="h-7 rounded-md bg-[var(--teal)] px-2.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                           >
                             Approve
                           </button>
@@ -818,6 +906,70 @@ export function AdminDashboard({
             </form>
           </section>
 
+          {/* Admin-managed teacher course assignments */}
+          <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
+            <div className="flex items-center gap-2 border-b border-[var(--line)] pb-3">
+              <Users className="h-4 w-4 text-[var(--accent)]" />
+              <h2 className="font-display text-lg font-semibold text-[var(--ink)]">Teacher Course Management</h2>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-[var(--muted)]">Select a teacher and choose the Academic Hub courses they are allowed to manage. These assignments also limit their college-document access.</p>
+            {!isLiveAdmin ? (
+              <p className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">Sign in with an Admin account to manage teacher course assignments.</p>
+            ) : (
+              <div className="mt-3 space-y-3">
+                <label className="block text-xs font-semibold text-[var(--ink-secondary)]" htmlFor="teacher-course-account">Teacher account</label>
+                <select id="teacher-course-account" value={selectedTeacherId} onChange={(event) => setSelectedTeacherId(event.target.value)} className="cg-input h-10 w-full px-3 text-xs">
+                  <option value="">Choose a teacher</option>
+                  {liveUsers.filter((user) => user.role === 'TEACHER').map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name} — {teacher.email}</option>)}
+                </select>
+                {selectedTeacher ? (
+                  <>
+                    <div className="space-y-2">
+                      {academicCourses.filter((course) => course.status === 'ACTIVE').map((course) => (
+                        <label key={course.id} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[var(--line)] px-3 py-2.5 text-xs">
+                          <input type="checkbox" checked={teacherCourseDraft.includes(course.id)} onChange={(event) => setTeacherCourseDraft((current) => event.target.checked ? [...current, course.id] : current.filter((id) => id !== course.id))} className="mt-0.5 accent-[var(--accent)]" />
+                          <span><span className="font-semibold text-[var(--ink)]">{course.code}</span><span className="ml-1.5 text-[var(--muted)]">{course.name}</span></span>
+                        </label>
+                      ))}
+                      {academicCourses.filter((course) => course.status === 'ACTIVE').length === 0 && <p className="text-xs text-[var(--muted)]">No active Academic Hub courses found. Add or activate courses first.</p>}
+                    </div>
+                    <p className="text-[11px] text-[var(--muted)]">Selected: {teacherCourseDraft.length} course(s). Changes take effect after saving.</p>
+                    <button type="button" onClick={() => void handleSaveTeacherCourses()} disabled={teacherCoursesSaving || academicCourses.filter((course) => course.status === 'ACTIVE').length === 0} className="cg-btn cg-btn-solid h-9 w-full text-xs font-semibold disabled:opacity-50">{teacherCoursesSaving ? 'Saving assignments…' : 'Save Teacher Courses'}</button>
+                  </>
+                ) : <p className="rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">Choose a teacher to view and update their course assignments.</p>}
+              </div>
+            )}
+          </section>
+
+          {/* Legacy document course classification */}
+          <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
+            <div className="flex items-center gap-2 border-b border-[var(--line)] pb-3">
+              <FileCheck2 className="h-4 w-4 text-[var(--accent)]" />
+              <h2 className="font-display text-lg font-semibold text-[var(--ink)]">Legacy Document Classification</h2>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-[var(--muted)]">Older documents without a course assignment stay hidden from student answers until an Admin classifies them.</p>
+            {!isLiveAdmin ? (
+              <p className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">Admin access is required.</p>
+            ) : legacyDocuments.length === 0 ? (
+              <p className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">No unclassified legacy documents found.</p>
+            ) : (
+              <div className="mt-3 space-y-3">
+                {legacyDocuments.map((document) => (
+                  <div key={document.id} className="rounded-lg border border-[var(--line)] p-3">
+                    <p className="text-sm font-semibold text-[var(--ink)]">{document.title}</p>
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">{document.documentType} · {document.approvalStatus} · {document.sourceType ?? 'Document'}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {academicCourses.filter((course) => course.status === 'ACTIVE').map((course) => (
+                        <button key={course.id} type="button" disabled={classifyingDocumentId !== null} onClick={() => void handleClassifyLegacyDocument(document, course.id)} className="cg-btn cg-btn-ghost h-8 px-3 text-xs disabled:opacity-50">{classifyingDocumentId === document.id ? 'Saving…' : course.code}</button>
+                      ))}
+                      <button type="button" disabled={classifyingDocumentId !== null} onClick={() => void handleClassifyLegacyDocument(document, 'ALL')} className="cg-btn cg-btn-solid h-8 px-3 text-xs disabled:opacity-50">ALL / Common</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
           <AdminSecurityPanel
             isLiveAdmin={isLiveAdmin}
             liveAdmins={liveUsers.filter((u) => u.role === 'ADMIN')}
@@ -905,6 +1057,7 @@ export function AdminDashboard({
           </section>
         </div>
       </div>
+
         </>
       )}
     </div>

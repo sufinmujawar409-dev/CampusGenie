@@ -28,6 +28,11 @@ export interface PublicUser {
   createdAt: string;
   updatedAt: string;
   lastLoginAt: string | null;
+  collegeStudentId?: string | null;
+  registeredCourseId?: string | null;
+  registeredSemesterId?: string | null;
+  registeredAcademicYear?: string | null;
+  assignedCourseIds?: string[];
 }
 
 export interface ApiSuccessEnvelope<T> {
@@ -303,7 +308,7 @@ export function createApiClient(config: ApiClientConfig = {}) {
   }
 
   async function executeRequest<T>(
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
     options?: RequestOptions,
@@ -459,6 +464,8 @@ export function createApiClient(config: ApiClientConfig = {}) {
       executeRequest<T>('GET', path, undefined, options),
     post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
       executeRequest<T>('POST', path, body, options),
+    put: <T>(path: string, body?: unknown, options?: RequestOptions) =>
+      executeRequest<T>('PUT', path, body, options),
     patch: <T>(path: string, body?: unknown, options?: RequestOptions) =>
       executeRequest<T>('PATCH', path, body, options),
     delete: <T>(path: string, body?: unknown, options?: RequestOptions) =>

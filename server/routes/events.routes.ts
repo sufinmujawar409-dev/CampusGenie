@@ -25,7 +25,7 @@ eventsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) => 
     }
 
     const allEvents = await repo.listAllEvents();
-    if (role === 'ADMIN' || req.query.all === 'true') {
+    if (role === 'ADMIN') {
       sendSuccess(res, { events: allEvents }, 'Events retrieved');
       return;
     }

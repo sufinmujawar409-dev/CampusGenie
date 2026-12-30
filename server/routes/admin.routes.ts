@@ -5,7 +5,6 @@ import { AuthenticatedRequest, requireAuth, requireRole } from '../middleware/au
 import { sensitiveActionLimiter } from '../middleware/rateLimit';
 import { getRepository } from '../repositories';
 import { DuplicateResourceError } from '../repositories/interfaces';
-import { malwareScanner } from '../security/clamavScanner';
 import { validatePdfBuffer } from '../security/pdfValidator';
 import { getObjectStorage } from '../storage';
 import { COLLEGE_ID, UserEntity } from '../types/domain';
@@ -35,6 +34,7 @@ import {
   adminInviteCreateSchema,
   adminUpdateRoleSchema,
   adminUpdateUserSchema,
+  studentRosterImportSchema,
   modelConfigSchema,
   rejectDocumentSchema,
   usageLimitsSchema,
@@ -66,10 +66,90 @@ async function readBoundedStream(
 // Strictly Admin-only routes — never expose private student notes or conversations.
 adminRouter.use(requireAuth, requireRole('ADMIN'));
 
+// Student eligibility roster — only Admin can add or update official student records.
+adminRouter.get('/student-roster', async (_req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const records = await getRepository().listStudentRoster();
+    sendSuccess(res, { records }, 'Student eligibility roster retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.put(
+  '/student-roster/import',
+  sensitiveActionLimiter,
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const parsed = studentRosterImportSchema.parse(req.body);
+      const repo = getRepository();
+      const course = await repo.findAcademicCourseById(parsed.courseId);
+      const semester = await repo.findAcademicSemesterById(parsed.semesterId);
+      if (!course || course.status !== 'ACTIVE') {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Select an active course from the Academic Hub.');
+        return;
+      }
+      if (!semester || semester.courseId !== course.id) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'The selected semester does not belong to the selected course.');
+        return;
+      }
+      const existingRoster = await repo.listStudentRoster();
+      const caseOnlyCollision = parsed.records.find((item) =>
+        existingRoster.some((existing) =>
+          existing.id !== item.collegeStudentId.trim() &&
+          existing.id.toLowerCase() === item.collegeStudentId.trim().toLowerCase(),
+        ),
+      );
+      if (caseOnlyCollision) {
+        sendError(res, 409, 'VALIDATION_ERROR', 'A Registration Number with the same letters but different letter case already exists. Use the exact original Registration Number from the official college record.');
+        return;
+      }
+      const yearMismatch = parsed.records.find(
+        (item) => item.academicYear.trim().toLowerCase() !== semester.academicYear.trim().toLowerCase(),
+      );
+      if (yearMismatch) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Every row Academic Year must match the selected Academic Hub semester year.');
+        return;
+      }
+      const now = new Date().toISOString();
+      const records = parsed.records.map((item) => ({
+        id: item.collegeStudentId.trim(),
+        collegeId: COLLEGE_ID,
+        fullName: item.fullName.trim(),
+        courseId: course.id,
+        semesterId: semester.id,
+        semesterNumber: semester.semesterNumber,
+        email: item.email.trim().toLowerCase(),
+        academicYear: item.academicYear.trim(),
+        isEligible: item.isEligible,
+        createdAt: now,
+        updatedAt: now,
+      }));
+      const savedCount = await repo.saveStudentRosterRecords(records);
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'STUDENT_ROSTER_IMPORTED',
+        targetType: 'SECURITY',
+        targetId: null,
+        summary: `Admin imported or updated ${savedCount} student eligibility roster record(s).`,
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { savedCount }, 'Student eligibility roster imported');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 // Users management
 adminRouter.get('/users', async (_req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const users = (await getRepository().listUsers()).map(toPublicUser);
+    const users = (await getRepository().listUsers()).map((user) => ({
+      ...toPublicUser(user),
+      // Registration Number is exposed only in this Admin-protected roster governance endpoint.
+      ...(user.role === 'STUDENT' ? { collegeStudentId: user.collegeStudentId ?? null } : {}),
+    }));
     sendSuccess(res, { users }, 'Users retrieved');
   } catch (err) {
     next(err);
@@ -526,21 +606,34 @@ adminRouter.post(
         return;
       }
 
-      if (
-        doc.processingState === 'BLOCKED' ||
-        doc.processingState === 'RETIRED' ||
-        currentVersion.processingState === 'BLOCKED' ||
-        currentVersion.processingState === 'RETIRED' ||
-        currentVersion.scanStatus === 'INFECTED' ||
-        currentVersion.scanStatus === 'BLOCKED'
-      ) {
-        sendError(
-          res,
-          409,
-          'FILE_NOT_ALLOWED',
-          'Blocked or retired document versions cannot be approved.',
-        );
+      if (doc.processingState === 'RETIRED' || currentVersion.processingState === 'RETIRED') {
+        sendError(res, 409, 'FILE_NOT_ALLOWED', 'Retired document versions cannot be approved.');
         return;
+      }
+
+      // Clear legacy scanner failure states for still-pending PDFs. They are revalidated
+      // structurally and then processed under the current no-malware-scan workflow.
+      if (
+        doc.sourceType !== 'MANUAL' &&
+        currentVersion.approvalStatus === 'PENDING' &&
+        ['BLOCKED', 'INFECTED', 'SCAN_FAILED'].includes(String(currentVersion.scanStatus))
+      ) {
+        const resetAt = new Date().toISOString();
+        const reset = await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
+          processingState: 'PENDING_APPROVAL',
+          scanStatus: 'NOT_SCANNED_PREVIEW',
+          scanEngine: 'NOT_PERFORMED',
+          scannedAt: null,
+          lastErrorCode: null,
+          updatedAt: resetAt,
+        });
+        if (!reset) {
+          sendError(res, 409, 'VALIDATION_ERROR', 'Could not reset the legacy scanner failure state. Refresh and retry.');
+          return;
+        }
+        currentVersion.processingState = 'PENDING_APPROVAL';
+        currentVersion.scanStatus = 'NOT_SCANNED_PREVIEW';
+        currentVersion.scanEngine = 'NOT_PERFORMED';
       }
 
       if (currentVersion.approvalStatus === 'APPROVED' && currentVersion.isCurrentApproved) {
@@ -558,15 +651,42 @@ adminRouter.post(
         return;
       }
 
-      // ClamAV is required for uploaded PDF files. Manual entries contain
-      // text and source evidence only, so they use the separate manual-verification
-      // approval path below and must not be blocked by a file-scanner status.
-      if (doc.sourceType === 'PDF' && currentVersion.scanStatus !== 'CLEAN') {
+      // Older manual knowledge entries were created with NOT_INDEXED even though
+      // they are waiting for Admin review. Normalize only that safe manual-entry
+      // state before claiming approval; never bypass the uploaded-PDF scan workflow.
+      if (
+        doc.sourceType === 'MANUAL' &&
+        currentVersion.processingState === 'NOT_INDEXED'
+      ) {
+        const normalizedAt = new Date().toISOString();
+        const normalized = await repo.updateDocumentProcessingState(
+          doc.id,
+          currentVersion.versionId,
+          { processingState: 'PENDING_APPROVAL', updatedAt: normalizedAt },
+        );
+        if (!normalized) {
+          sendError(
+            res,
+            409,
+            'VALIDATION_ERROR',
+            'Manual entry state could not be prepared for Admin review. Refresh the queue and retry.',
+          );
+          return;
+        }
+        currentVersion.processingState = 'PENDING_APPROVAL';
+      }
+
+      // Metadata-only PDF submissions have no quarantined file to inspect or index.
+      // They must be replaced by a real PDF upload before approval.
+      if (
+        doc.sourceType !== 'MANUAL' &&
+        currentVersion.storageKey.startsWith('private-pending/')
+      ) {
         sendError(
           res,
           409,
-          'FILE_SCAN_FAILED',
-          'PDF document version cannot be approved until ClamAV scanStatus is CLEAN.',
+          'VALIDATION_ERROR',
+          'This is a metadata-only submission. Upload the actual PDF file before approving it.',
         );
         return;
       }
@@ -661,7 +781,7 @@ adminRouter.post(
           res,
           409,
           'VALIDATION_ERROR',
-          'Document version does not have a quarantined PDF ready for verification.',
+          'Document version does not have a quarantined PDF ready for approval.',
         );
         return;
       }
@@ -675,12 +795,7 @@ adminRouter.post(
         now,
       );
       if (!claimed) {
-        sendError(
-          res,
-          409,
-          'VALIDATION_ERROR',
-          'Approval is already in progress or the document version is no longer eligible.',
-        );
+        sendError(res, 409, 'VALIDATION_ERROR', 'Approval is already in progress or the document version is no longer eligible.');
         return;
       }
 
@@ -690,98 +805,29 @@ adminRouter.post(
 
       const storage = getObjectStorage();
       if (!storage.isConfigured()) {
-        sendError(
-          res,
-          503,
-          'SERVER_ERROR',
-          'Private object storage is not configured; document cannot be promoted.',
-        );
+        sendError(res, 503, 'SERVER_ERROR', 'Private object storage is not configured; document cannot be promoted.');
         return;
       }
 
-      if (!malwareScanner.isConfigured()) {
-        sendError(
-          res,
-          503,
-          'FILE_SCAN_FAILED',
-          'ClamAV malware scanner is not configured; fresh pre-approval verification is required.',
-        );
-        return;
-      }
-
+      // Revalidate file type, PDF structure, size and checksum. Malware scanning
+      // has intentionally been removed; this is structural validation only.
       const quarantineStream = await storage.getObjectStream(currentVersion.storageKey);
       const pdfBuffer = await readBoundedStream(quarantineStream, env.maxPdfBytes);
-
       validatePdfBuffer({
         body: pdfBuffer,
         contentType: 'application/pdf',
         expectedChecksumSha256: currentVersion.checksumSha256 ?? undefined,
       });
 
-      // Mandatory fresh pre-promotion ClamAV scan
-      const freshScan = await malwareScanner.scanBuffer(pdfBuffer, {
-        fileLabel: currentVersion.fileName,
+      const validationRecorded = await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
+        scanStatus: 'NOT_SCANNED_PREVIEW',
+        scanEngine: 'NOT_PERFORMED',
+        scannedAt: null,
+        lastErrorCode: null,
+        updatedAt: new Date().toISOString(),
       });
-
-      if (freshScan.status === 'INFECTED') {
-        await storage.deleteObject(currentVersion.storageKey).catch(() => undefined);
-        await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
-          processingState: 'BLOCKED',
-          scanStatus: 'INFECTED',
-          scanEngine: freshScan.engine,
-          secondScannedAt: freshScan.checkedAt,
-          lastErrorCode: 'FILE_NOT_ALLOWED',
-          updatedAt: freshScan.checkedAt,
-        });
-        await repo.reviewDocumentCurrentVersion(doc.id, {
-          approvalStatus: 'REJECTED',
-          reviewedBy: req.user!.id,
-          reviewedAt: freshScan.checkedAt,
-          rejectionReason: 'Blocked by pre-approval malware scan.',
-          isCurrentApproved: false,
-        });
-        await recordAudit({
-          actorUserId: req.user!.id,
-          actorRole: 'ADMIN',
-          action: 'DOCUMENT_BLOCKED_INFECTED',
-          targetType: 'DOCUMENT',
-          targetId: doc.id,
-          summary:
-            'Pre-approval ClamAV scan detected unsafe content; quarantined file deleted and version marked BLOCKED.',
-          requestId: req.requestId,
-        });
-        sendError(
-          res,
-          422,
-          'FILE_NOT_ALLOWED',
-          'Pre-approval malware scan detected unsafe content; document blocked.',
-        );
-        return;
-      }
-
-      if (freshScan.status !== 'CLEAN') {
-        await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
-          scanStatus: 'SCAN_FAILED',
-          scanEngine: freshScan.engine,
-          secondScannedAt: freshScan.checkedAt,
-          lastErrorCode: 'FILE_SCAN_FAILED',
-          updatedAt: freshScan.checkedAt,
-        });
-        await recordAudit({
-          actorUserId: req.user!.id,
-          actorRole: 'ADMIN',
-          action: 'DOCUMENT_APPROVAL_SCAN_FAILED',
-          targetType: 'DOCUMENT',
-          targetId: doc.id,
-          summary: 'Fresh pre-approval ClamAV scan failed; approval rejected fail-closed.',
-          requestId: req.requestId,
-        });
-        sendError(
-          res,
-          503,
-          'FILE_SCAN_FAILED',
-          'Fresh pre-approval malware scan failed; approval rejected fail-closed.',
-        );
+      if (!validationRecorded) {
+        sendError(res, 409, 'VALIDATION_ERROR', 'Document state changed while validating the PDF. Refresh and retry.');
         return;
       }
 
@@ -801,22 +847,15 @@ adminRouter.post(
           reviewedBy: req.user!.id,
           reviewedAt,
           promotedStorageKey: promoted.storageKey,
-          secondScannedAt: freshScan.checkedAt,
-          scanEngine: freshScan.engine,
+          secondScannedAt: null,
+          scanEngine: 'NOT_PERFORMED',
         },
       );
 
       if (!updated) {
-        sendError(
-          res,
-          409,
-          'VALIDATION_ERROR',
-          'Document state changed during approval; please retry after inspecting version status.',
-        );
+        sendError(res, 409, 'VALIDATION_ERROR', 'Document state changed during approval; inspect version status and retry.');
         return;
       }
-
-      // Claim already cleared atomically inside finalizeDocumentApproval
       lockToken = null;
 
       let ragResult: Awaited<ReturnType<typeof processApprovedDocument>> | null = null;
@@ -839,8 +878,8 @@ adminRouter.post(
         targetType: 'DOCUMENT',
         targetId: updated.id,
         summary: indexedOk
-          ? `Document version #${currentVersion.versionNumber} verified CLEAN, promoted, and indexed (${ragResult?.chunkCount ?? 0} chunks across ${ragResult?.pageCount ?? 0} pages).`
-          : `Document version #${currentVersion.versionNumber} approved, but RAG indexing failed.`,
+          ? `Admin approved PDF version #${currentVersion.versionNumber} and indexed ${ragResult?.chunkCount ?? 0} chunks (${ragResult?.pageCount ?? 0} pages).`
+          : `Admin approved PDF version #${currentVersion.versionNumber}, but RAG indexing failed.`,
         requestId: req.requestId,
       });
 
@@ -857,7 +896,7 @@ adminRouter.post(
         },
         indexedOk
           ? `Document approved and indexed for RAG (${ragResult?.chunkCount ?? 0} chunks).`
-          : `Document approved, but text extraction/indexing failed: ${ragErrorMsg ?? 'Unknown error'}.`,
+          : `Document was approved, but text extraction/indexing failed: ${ragErrorMsg ?? 'Unknown error'}.`,
       );
     } catch (err) {
       next(err);
@@ -1009,8 +1048,8 @@ adminRouter.post(
           versionNumber: maxVersionNum + 1,
           storageKey: restoredStorageKey,
           approvalStatus: 'PENDING',
-          scanStatus: 'PENDING_SCAN',
-          processingState: 'PENDING_SCAN',
+          scanStatus: 'NOT_SCANNED_PREVIEW',
+          processingState: 'PENDING_APPROVAL',
           scanEngine: null,
           scannedAt: null,
           secondScannedAt: null,
@@ -1039,14 +1078,14 @@ adminRouter.post(
         action: 'DOCUMENT_VERSION_RESTORED',
         targetType: 'DOCUMENT',
         targetId: doc.id,
-        summary: `Restored version #${target.versionNumber} as new PENDING_SCAN version #${maxVersionNum + 1}; prior scan clearance reset so fresh scanning is required before approval.`,
+        summary: `Restored version #${target.versionNumber} as new unscanned PENDING_APPROVAL version #${maxVersionNum + 1}; Admin review is required before publication.`,
         requestId: req.requestId,
       });
 
       sendSuccess(
         res,
         { document: toPublicDocument(updated) },
-        'Version restored as pending review (fresh ClamAV scan required before approval)',
+        'Version restored as pending Admin approval; no malware scan was performed.',
       );
     } catch (err) {
       next(err);

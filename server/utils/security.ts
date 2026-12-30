@@ -28,6 +28,7 @@ export interface AccessTokenPayload {
 export function toPublicUser(user: UserEntity): PublicUser {
   const {
     passwordHash: _ph,
+    collegeStudentId: _studentId,
     tokenVersion: _tv,
     adminPasscodeHash: _aph,
     adminPasscodeFingerprint: _apf,

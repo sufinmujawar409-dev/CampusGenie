@@ -42,9 +42,6 @@ healthRouter.get('/', async (_req, res) => {
       ...(env.localObjectStorageIgnoredInProduction
         ? { localObjectStorageDisabledInProd: true }
         : {}),
-      malwareScannerProvider: env.clamav.provider,
-      malwareScannerConfigured: env.clamav.configured,
-      malwareScannerMode: env.clamav.mode,
       embeddingModel: env.rag.embeddingModel,
       embeddingDimensionsProposed: env.rag.embeddingDimensions,
       embeddingDimensionsVerified: true,

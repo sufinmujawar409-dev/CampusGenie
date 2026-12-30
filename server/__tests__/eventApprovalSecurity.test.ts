@@ -245,7 +245,36 @@ async function runTests() {
       assert.equal(delRes.status, 403);
     });
 
-    await test('5. Admin can approve event', async () => {
+    await test('5. Teacher cannot use all=true to view another teacher unapproved events', async () => {
+      const otherEventRes = await reqJson(baseUrl, '/events', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: 'Teacher Two Private Draft',
+          description: 'Must not be visible to another teacher.',
+          startDate: '2026-06-03',
+          endDate: '2026-06-03',
+          startTime: '10:00',
+          endTime: '11:00',
+          venue: 'Room C',
+          organizer: 'Computer Science Dept',
+          status: 'PENDING_APPROVAL',
+        }),
+      }, '10.10.0.1', t2Cookie!);
+      assert.equal(otherEventRes.status, 201);
+      const otherEventData = otherEventRes.body.data as any;
+      const otherEvent = otherEventData.event ?? otherEventData;
+
+      const listRes = await reqJson(baseUrl, '/events?all=true', {
+        method: 'GET',
+      }, '10.10.0.1', t1Cookie!);
+      assert.equal(listRes.status, 200);
+      const listData = listRes.body.data as any;
+      const visibleEvents = listData.events ?? listData;
+      assert(Array.isArray(visibleEvents));
+      assert.equal(visibleEvents.some((event: any) => event.id === otherEvent.id), false);
+    });
+
+    await test('6. Admin can approve event', async () => {
       const res = await reqJson(baseUrl, `/events/${createdEventId}/approve`, {
         method: 'POST',
       }, '10.10.0.1', adminCookie!);
@@ -257,7 +286,7 @@ async function runTests() {
       assert(ev.publishedAt);
     });
 
-    await test('6. Students only see APPROVED events', async () => {
+    await test('7. Students only see APPROVED events', async () => {
       const res = await reqJson(baseUrl, '/events', {
         method: 'GET',
       }, '10.10.0.1', sCookie!);
@@ -270,7 +299,7 @@ async function runTests() {
       assert.equal(found.status, 'APPROVED');
     });
 
-    await test('7. Editing an approved event revokes published status and requires re-approval', async () => {
+    await test('8. Editing an approved event revokes published status and requires re-approval', async () => {
       const res = await reqJson(baseUrl, `/events/${createdEventId}`, {
         method: 'PATCH',
         body: JSON.stringify({ description: 'Updated description requiring re-review.' }),
@@ -282,7 +311,7 @@ async function runTests() {
       assert.equal(ev.publishedAt, null);
     });
 
-    await test('8. Admin rejection requires mandatory reason', async () => {
+    await test('9. Admin rejection requires mandatory reason', async () => {
       // First submit again or reject pending event
       const rejectWithoutReason = await reqJson(baseUrl, `/events/${createdEventId}/reject`, {
         method: 'POST',
@@ -301,7 +330,7 @@ async function runTests() {
       assert.equal(ev.rejectionReason, 'Insufficient event details provided.');
     });
 
-    console.log('ALL 8/8 EVENT APPROVAL SECURITY TESTS PASSED.');
+    console.log('ALL 9/9 EVENT APPROVAL SECURITY TESTS PASSED.');
   } finally {
     await server.close();
   }

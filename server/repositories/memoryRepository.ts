@@ -35,6 +35,7 @@ import {
   UsageCounterEntity,
   UsageLimitsEntity,
   UserEntity,
+  StudentRosterRecord,
 } from '../types/domain';
 import { CampusGenieRepository, DuplicateResourceError } from './interfaces';
 
@@ -47,6 +48,7 @@ export class MemoryRepository implements CampusGenieRepository {
   readonly storageKind = 'temporary-in-memory' as const;
 
   private users = new Map<string, UserEntity>();
+  private studentRoster = new Map<string, StudentRosterRecord>();
   private adminBootstrapLockOwner: string | null = null;
   private adminBootstrapPermanentlyDisabled = false;
   private adminSetupTokens = new Map<string, AdminSetupTokenEntity>();
@@ -152,6 +154,15 @@ export class MemoryRepository implements CampusGenieRepository {
         throw new DuplicateResourceError('Duplicate email address.');
       }
       if (
+        user.role === 'STUDENT' &&
+        user.collegeStudentId &&
+        existing.role === 'STUDENT' &&
+        existing.collegeStudentId?.trim().toUpperCase() === user.collegeStudentId.trim().toUpperCase() &&
+        existing.collegeId === COLLEGE_ID
+      ) {
+        throw new DuplicateResourceError('Duplicate college student ID.');
+      }
+      if (
         user.adminPasscodeFingerprint &&
         existing.adminPasscodeFingerprint === user.adminPasscodeFingerprint &&
         existing.collegeId === COLLEGE_ID
@@ -193,6 +204,27 @@ export class MemoryRepository implements CampusGenieRepository {
     };
     this.users.set(id, updated);
     return { ...updated };
+  }
+
+  async listStudentRoster(): Promise<StudentRosterRecord[]> {
+    return Array.from(this.studentRoster.values()).map((record) => ({ ...record }));
+  }
+
+  async findStudentRosterRecord(collegeStudentId: string): Promise<StudentRosterRecord | null> {
+    const record = this.studentRoster.get(collegeStudentId.trim());
+    return record ? { ...record } : null;
+  }
+
+  async saveStudentRosterRecords(records: StudentRosterRecord[]): Promise<number> {
+    for (const record of records) {
+      const exactId = record.id.trim();
+      this.studentRoster.set(exactId, {
+        ...record,
+        id: exactId,
+        collegeId: COLLEGE_ID,
+      });
+    }
+    return records.length;
   }
 
   // Atomic Admin bootstrap lock
@@ -239,6 +271,39 @@ export class MemoryRepository implements CampusGenieRepository {
   async findAdminSetupTokenByHash(hash: string): Promise<AdminSetupTokenEntity | null> {
     const rec = this.adminSetupTokens.get(hash);
     return rec ? { ...rec } : null;
+  }
+
+  async findLatestStudentEmailOtp(email: string): Promise<AdminSetupTokenEntity | null> {
+    const records = [...this.adminSetupTokens.values()].filter((rec) => rec.purpose === 'STUDENT_EMAIL_VERIFY' && rec.email === email && rec.usedAt === null);
+    records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return records[0] ? { ...records[0] } : null;
+  }
+
+  async claimStudentEmailOtpResend(hash: string, now: string, cooldownMs: number, maxResends: number): Promise<boolean> {
+    const rec = this.adminSetupTokens.get(hash);
+    if (!rec || rec.purpose !== 'STUDENT_EMAIL_VERIFY' || rec.usedAt !== null) return false;
+    const lastSentAt = new Date(rec.lastSentAt ?? rec.createdAt).getTime();
+    const nowMs = new Date(now).getTime();
+    if (!Number.isFinite(lastSentAt) || !Number.isFinite(nowMs) ||
+        nowMs - lastSentAt < cooldownMs || (rec.resendCount ?? 0) >= maxResends) return false;
+    this.adminSetupTokens.set(hash, { ...rec, usedAt: now, lastSentAt: now, resendCount: (rec.resendCount ?? 0) + 1 });
+    return true;
+  }
+
+  async rollbackStudentEmailOtpResend(hash: string, claimedAt: string, previousLastSentAt: string, previousResendCount: number): Promise<boolean> {
+    const rec = this.adminSetupTokens.get(hash);
+    if (!rec || rec.purpose !== 'STUDENT_EMAIL_VERIFY' || rec.usedAt !== claimedAt) return false;
+    this.adminSetupTokens.set(hash, { ...rec, usedAt: null, lastSentAt: previousLastSentAt, resendCount: previousResendCount });
+    return true;
+  }
+
+  async incrementStudentEmailOtpAttempts(hash: string, maxAttempts: number): Promise<number | null> {
+    const rec = this.adminSetupTokens.get(hash);
+    if (!rec || rec.purpose !== 'STUDENT_EMAIL_VERIFY' || rec.usedAt !== null || new Date(rec.expiresAt).getTime() <= Date.now()) return null;
+    const attempts = (rec.failedAttempts ?? 0) + 1;
+    if (attempts > maxAttempts) return null;
+    this.adminSetupTokens.set(hash, { ...rec, failedAttempts: attempts });
+    return attempts;
   }
 
   async markAdminSetupTokenVerified(
@@ -565,6 +630,16 @@ export class MemoryRepository implements CampusGenieRepository {
     return this.assembleDocument(doc);
   }
 
+  async updateDocumentCourseScope(documentId: string, courseId: string, updatedAt: string): Promise<DocumentEntity | null> {
+    const existing = this.documents.get(documentId);
+    if (!existing || existing.collegeId !== COLLEGE_ID) return null;
+    this.documents.set(documentId, { ...existing, courseId, updatedAt });
+    for (const [id, chunk] of this.documentChunks.entries()) {
+      if (chunk.documentId === documentId) this.documentChunks.set(id, { ...chunk, courseId, updatedAt });
+    }
+    return this.findDocumentById(documentId);
+  }
+
   async findActiveDocumentByChecksum(checksumSha256: string): Promise<DocumentEntity | null> {
     for (const ver of this.documentVersions.values()) {
       if (
@@ -693,7 +768,7 @@ export class MemoryRepository implements CampusGenieRepository {
 
     if (
       ver.approvalStatus !== 'PENDING' ||
-      ver.scanStatus !== 'CLEAN' ||
+      !(ver.scanStatus === 'CLEAN' || ver.scanStatus === 'NOT_SCANNED_PREVIEW' || ver.scanStatus === 'SCAN_FAILED') ||
       ver.isCurrentApproved ||
       (ver.processingState && ver.processingState !== 'PENDING_APPROVAL')
     ) {
@@ -719,7 +794,7 @@ export class MemoryRepository implements CampusGenieRepository {
       reviewedBy: string;
       reviewedAt: string;
       promotedStorageKey: string;
-      secondScannedAt: string;
+      secondScannedAt: string | null;
       scanEngine: string;
     },
   ): Promise<DocumentEntity | null> {
@@ -738,7 +813,7 @@ export class MemoryRepository implements CampusGenieRepository {
       !targetVer ||
       targetVer.documentId !== documentId ||
       targetVer.approvalStatus !== 'PENDING' ||
-      targetVer.scanStatus !== 'CLEAN'
+      !(targetVer.scanStatus === 'CLEAN' || targetVer.scanStatus === 'NOT_SCANNED_PREVIEW')
     ) {
       this.approvalLocks.delete(lockKey);
       return null;
@@ -941,13 +1016,18 @@ export class MemoryRepository implements CampusGenieRepository {
     topK: number;
     minSimilarity: number;
     documentTypes?: Array<DocumentEntity['documentType']>;
+    courseIds?: string[];
   }): Promise<{
     results: Array<{ chunk: DocumentChunkEntity; score: number }>;
     engine: 'atlas-vector-search' | 'cosine-fallback';
   }> {
-    const candidates = await this.listAllApprovedIndexedChunks({
+    if (params.courseIds && params.courseIds.length === 0) {
+      return { results: [], engine: 'cosine-fallback' };
+    }
+    const allowedCourses = params.courseIds ? new Set(params.courseIds) : null;
+    const candidates = (await this.listAllApprovedIndexedChunks({
       documentTypes: params.documentTypes,
-    });
+    })).filter((chunk) => !allowedCourses || allowedCourses.has(chunk.courseId ?? 'ALL'));
     const scored: Array<{ chunk: DocumentChunkEntity; score: number }> = [];
     for (const chunk of candidates) {
       const a = params.queryVector;

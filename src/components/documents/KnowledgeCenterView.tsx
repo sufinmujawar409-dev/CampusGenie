@@ -10,8 +10,8 @@ import {
   UploadCloud,
   XCircle,
 } from 'lucide-react';
-import { DragEvent, FormEvent, useRef, useState } from 'react';
-import { DocumentRecord, UserRole } from '../../types/campusgenie';
+import { DragEvent, FormEvent, useEffect, useRef, useState } from 'react';
+import { AcademicCourse, DocumentRecord, UserRole } from '../../types/campusgenie';
 import { apiClient, ApiError } from '../../utils/apiClient';
 import { formatFileSize, validatePdfLocally } from '../../utils/pdfValidation';
 
@@ -59,6 +59,28 @@ export function KnowledgeCenterView({
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [historyDoc, setHistoryDoc] = useState<DocumentRecord | null>(null);
+  const [academicCourses, setAcademicCourses] = useState<AcademicCourse[]>([]);
+  const [courseId, setCourseId] = useState('ALL');
+  const [coursesLoading, setCoursesLoading] = useState(false);
+
+  const isAdmin = role === 'ADMIN';
+  const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
+
+  useEffect(() => {
+    if (!isAuthenticated || !isTeacherOrAdmin) return;
+    let active = true;
+    setCoursesLoading(true);
+    apiClient.get<{ courses: AcademicCourse[] }>('/academics/my-teaching-courses')
+      .then((res) => {
+        if (!active) return;
+        const courses = res.courses ?? [];
+        setAcademicCourses(courses);
+        if (role === 'TEACHER' && courses.length > 0) setCourseId((current) => courses.some((course) => course.id === current) ? current : courses[0].id);
+      })
+      .catch(() => { if (active) setAcademicCourses([]); })
+      .finally(() => { if (active) setCoursesLoading(false); });
+    return () => { active = false; };
+  }, [isAuthenticated, isTeacherOrAdmin, role]);
 
   // Manual Entry Form State
   const [category, setCategory] = useState<(typeof KNOWLEDGE_CATEGORIES)[number]>('College Profile');
@@ -80,12 +102,6 @@ export function KnowledgeCenterView({
   // Admin Review State
   const [rejectModalDocId, setRejectModalDocId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
-  // Admin-only, browser-session demo state. Never sent to the API or RAG.
-  const [demoReviews, setDemoReviews] = useState<Record<string, { scanned: boolean; approved: boolean }>>({});
-
-  const isAdmin = role === 'ADMIN';
-  const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
-
   const handleManualSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (submittingManual || !title.trim() || !description.trim() || !sourceTitle.trim()) return;
@@ -95,6 +111,7 @@ export function KnowledgeCenterView({
     try {
       const res = await apiClient.post<{ document: DocumentRecord }>('/documents/manual', {
         category,
+        courseId,
         title: title.trim(),
         description: description.trim(),
         sourceTitle: sourceTitle.trim(),
@@ -142,6 +159,7 @@ export function KnowledgeCenterView({
           'X-Doc-Title': file.name.replace(/\.[^/.]+$/, ''),
           'X-Doc-Description': `Uploaded by ${userName} (${role})`,
           'X-Doc-Type': 'Handbook',
+          'X-Doc-Course-Id': courseId,
           'X-Doc-File-Name': file.name,
         },
       });
@@ -149,36 +167,15 @@ export function KnowledgeCenterView({
       if (res?.document) {
         onAddDocument(res.document);
       }
-      const genuinelyClean = res?.uploadSummary?.scanStatus === 'CLEAN';
       setPdfFeedback({
         ok: true,
-        text: genuinelyClean
-          ? `PDF uploaded, scanned CLEAN by ClamAV, and queued for Admin review (${formatFileSize(file.size)}).`
-          : `PDF uploaded to private quarantine. A real ClamAV scan is not available, so real approval is blocked. Admin may use the separate demonstration workflow (${formatFileSize(file.size)}).`,
+        text: `PDF uploaded to private quarantine and queued for Admin approval without malware scanning (${formatFileSize(file.size)}).`,
       });
-      onNotify(genuinelyClean ? 'Official PDF uploaded and scanned.' : 'PDF uploaded; real security scan is unavailable.');
+      onNotify('PDF uploaded and queued for Admin approval. No malware scan was performed.');
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'PDF upload failed.';
       setPdfFeedback({ ok: false, text: msg });
     }
-  };
-
-  const handleDemoScan = (docId: string) => {
-    if (!isAdmin) return;
-    setDemoReviews((prev) => ({
-      ...prev,
-      [docId]: { scanned: true, approved: false },
-    }));
-    onNotify('Simulated scan completed for demonstration only. No real malware scan was performed.');
-  };
-
-  const handleDemoApprove = (docId: string) => {
-    if (!isAdmin || !demoReviews[docId]?.scanned) return;
-    setDemoReviews((prev) => ({
-      ...prev,
-      [docId]: { scanned: true, approved: true },
-    }));
-    onNotify('Demo approval recorded in this browser session only. The document was not saved, approved in the database, or added to RAG.');
   };
 
   const handleAdminApprove = async (docId: string) => {
@@ -580,7 +577,7 @@ export function KnowledgeCenterView({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
-                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.find((v) => v.versionId === doc.currentVersionId)?.scanStatus === 'CLEAN' && (
+                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.some((v) => v.versionId === doc.currentVersionId) && (
                               <>
                                 <button
                                   type="button"
@@ -647,6 +644,7 @@ export function KnowledgeCenterView({
       {/* TAB 2: MANUAL ENTRY FORM (17 Categories + Source Verification) */}
       {activeTab === 'manual' && isTeacherOrAdmin && (
         <div className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-sm)]">
+          {role === 'TEACHER' && academicCourses.length === 0 && !coursesLoading && <p className="mb-4 rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">No courses have been assigned to your teacher account yet. Ask an Admin to assign your courses before submitting knowledge.</p>}
           <div className="border-b border-[var(--line)] pb-4">
             <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
               Contribute Verified Manual Knowledge Entry
@@ -693,6 +691,14 @@ export function KnowledgeCenterView({
                 </select>
               </div>
 
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]">Course Access</label>
+                <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="cg-input h-10 w-full px-3 text-xs" disabled={coursesLoading}>
+                  {role === 'ADMIN' && <option value="ALL">All courses / College-wide</option>}
+                  {academicCourses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
+                </select>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">Choose who can use this information. College-wide information is available to all courses.</p>
+              </div>
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]">
                   Entry Title
@@ -803,7 +809,7 @@ export function KnowledgeCenterView({
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
-                disabled={submittingManual}
+                disabled={submittingManual || (role === 'TEACHER' && !academicCourses.some((course) => course.id === courseId))}
                 className="cg-btn cg-btn-solid h-10 px-6 text-[13.5px] font-semibold disabled:opacity-50"
               >
                 {submittingManual ? 'Submitting entry…' : 'Submit Manual Entry for Approval'}
@@ -816,15 +822,23 @@ export function KnowledgeCenterView({
       {/* TAB 3: OFFICIAL PDF UPLOAD */}
       {activeTab === 'pdf' && isTeacherOrAdmin && (
         <div className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-sm)]">
+          {role === 'TEACHER' && academicCourses.length === 0 && !coursesLoading && <p className="mb-4 rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">No courses have been assigned to your teacher account yet. Ask an Admin to assign your courses before uploading course documents.</p>}
           <div className="border-b border-[var(--line)] pb-4">
             <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
               Upload Official College PDF
             </h2>
             <p className="mt-1 text-xs text-[var(--muted)]">
-              Securely upload official PDF circulars, handbooks, and syllabi (max 20 MB). Files pass through private quarantine storage, automated ClamAV malware scanning, and Admin review.
+              Securely upload official PDF circulars, handbooks, and syllabi (max 20 MB). Files are stored privately and sent to Admin review. Malware scanning is not required.
             </p>
           </div>
 
+          <div className="mb-4">
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]">Course Access</label>
+            <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="cg-input h-10 w-full px-3 text-xs" disabled={coursesLoading}>
+              <option value="ALL">All courses / College-wide</option>
+              {academicCourses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
+            </select>
+          </div>
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -864,7 +878,8 @@ export function KnowledgeCenterView({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="mt-4 h-9 rounded-lg bg-[var(--accent)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--accent-hover)]"
+              disabled={role === 'TEACHER' && (coursesLoading || !academicCourses.some((course) => course.id === courseId))}
+              className="mt-4 h-9 rounded-lg bg-[var(--accent)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Browse PDF
             </button>
@@ -955,55 +970,13 @@ export function KnowledgeCenterView({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          {doc.sourceType === 'PDF' && !currentVer?.scanStatus?.includes('CLEAN') ? (
-                            <div className="flex flex-col items-end gap-2">
-                              {!demoReviews[doc.id]?.scanned ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDemoScan(doc.id)}
-                                  className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--accent)] text-white hover:opacity-90"
-                                >
-                                  <ShieldCheck className="h-3.5 w-3.5" />
-                                  <span>Scan Document</span>
-                                </button>
-                              ) : (
-                                <>
-                                  <span className="text-[11px] font-semibold text-[var(--amber)]">
-                                    SIMULATED RESULT · NOT A REAL SECURITY SCAN
-                                  </span>
-                                  <span className="text-[11px] text-[var(--muted)]">
-                                    {demoReviews[doc.id].approved ? 'Demo approval recorded (session only)' : 'Simulated result: CLEAN'}
-                                  </span>
-                                  {!demoReviews[doc.id].approved && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDemoApprove(doc.id)}
-                                      className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--teal)] text-white hover:opacity-90"
-                                    >
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                      <span>Demo Approve</span>
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => void handleAdminApprove(doc.id)}
-                              className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--teal)] text-white hover:opacity-90"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              <span>Approve</span>
-                            </button>
-                          )}
                           <button
                             type="button"
-                            onClick={() => setRejectModalDocId(doc.id)}
-                            className="cg-btn h-9 px-4 text-xs font-semibold border border-[var(--danger)]/40 bg-[var(--danger-soft)] text-[var(--danger)] hover:bg-[var(--danger)] hover:text-white"
+                            onClick={() => handleAdminApprove(doc.id)}
+                            className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--teal)] text-white hover:opacity-90"
                           >
-                            <XCircle className="h-3.5 w-3.5" />
-                            <span>Reject</span>
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Approve</span>
                           </button>
                         </div>
                       </div>

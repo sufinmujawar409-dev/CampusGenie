@@ -95,6 +95,20 @@ export async function connectDatabase(): Promise<Db> {
     await nextClient.connect();
     const db = nextClient.db(env.mongoDbName);
     await db.command({ ping: 1 });
+    // Enforce one student account per college roll number at the database level.
+    // This unique partial index closes the race where two signups pass an application-level pre-check together.
+    await db.collection('users').createIndex(
+      { collegeId: 1, collegeStudentId: 1 },
+      {
+        name: 'uniq_student_college_id',
+        unique: true,
+        partialFilterExpression: {
+          collegeId: 'kle-bca-gokak',
+          role: 'STUDENT',
+          collegeStudentId: { $type: 'string' },
+        },
+      },
+    );
     client = nextClient;
     database = db;
     connected = true;

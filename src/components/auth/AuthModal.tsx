@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { ApiError, PublicUser } from '../../utils/apiClient';
+import { apiClient, ApiError, PublicUser } from '../../utils/apiClient';
 import { AmbientMediaBackground } from '../landing/AmbientMediaBackground';
 
 export type AuthTab = 'login' | 'register' | 'forgot' | 'reset';
@@ -89,6 +89,7 @@ export function AuthModal({
     clearSessionError,
     login,
     register,
+    verifyStudentEmail,
     logout,
     forgotPassword,
     resetPassword,
@@ -96,7 +97,9 @@ export function AuthModal({
 
   const [tab, setTab] = useState<AuthTab>(initialTab);
   const [loginRole, setLoginRole] = useState<LoginRoleTab>('STUDENT');
-  const [name, setName] = useState('');
+  const [collegeStudentId, setCollegeStudentId] = useState('');
+  const [studentOtp, setStudentOtp] = useState('');
+  const [verificationPending, setVerificationPending] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -107,12 +110,27 @@ export function AuthModal({
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [initialBootstrapAvailable, setInitialBootstrapAvailable] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setInitialBootstrapAvailable(false);
+    void apiClient.get<{ allowed: boolean; configured: boolean; adminExists: boolean; permanentlyDisabled?: boolean }>('/auth/bootstrap-status', { skipAuth: true })
+      .then((status) => {
+        if (active) setInitialBootstrapAvailable(Boolean(status.allowed && status.configured && !status.adminExists && !status.permanentlyDisabled));
+      })
+      .catch(() => { if (active) setInitialBootstrapAvailable(false); });
+    return () => { active = false; };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
     setTab(initialTab);
     setLoginRole('STUDENT');
-    setName('');
+    setCollegeStudentId('');
+    setStudentOtp('');
+    setVerificationPending(false);
     setEmail('');
     setErrorMessage(null);
     setSuccessMessage(null);
@@ -174,7 +192,6 @@ export function AuthModal({
     clearSessionError();
 
     const trimmedEmail = email.trim().toLowerCase();
-    const trimmedName = name.trim();
 
     if (tab === 'login') {
       if (!EMAIL_PATTERN.test(trimmedEmail)) {
@@ -220,33 +237,41 @@ export function AuthModal({
     }
 
     if (tab === 'register') {
-      if (trimmedName.length < 2 || trimmedName.length > 80) {
-        setErrorMessage('Full name must be between 2 and 80 characters.');
-        return;
-      }
-      if (!EMAIL_PATTERN.test(trimmedEmail) || trimmedEmail.length > 160) {
-        setErrorMessage('Please enter a valid email address.');
-        return;
-      }
-      if (password.length < 8 || password.length > 128) {
-        setErrorMessage('Password must be between 8 and 128 characters.');
-        return;
-      }
-
       setSubmitting(true);
       try {
-        const verifiedUser = await register(trimmedName, trimmedEmail, password);
-        setPassword('');
-        setName('');
-        setShowPassword(false);
-        onNotify(`Student account created for ${verifiedUser.name}.`);
-        if (onAuthSuccess) {
-          onAuthSuccess(verifiedUser);
-        } else {
-          onClose();
+        if (verificationPending) {
+          if (!/^[0-9]{6}$/.test(studentOtp)) {
+            setErrorMessage('Enter the 6-digit code sent to your email.');
+            return;
+          }
+          const verifiedUser = await verifyStudentEmail(trimmedEmail, studentOtp);
+          setPassword('');
+          setStudentOtp('');
+          setCollegeStudentId('');
+          setVerificationPending(false);
+          setShowPassword(false);
+          onNotify(`Student account activated for ${verifiedUser.name}.`);
+          if (onAuthSuccess) onAuthSuccess(verifiedUser);
+          else onClose();
+          return;
         }
-      } catch (err) {
+        if (!EMAIL_PATTERN.test(trimmedEmail) || trimmedEmail.length > 160) {
+          setErrorMessage('Please enter a valid email address.');
+          return;
+        }
+        if (collegeStudentId.trim().length < 2) {
+          setErrorMessage('Enter your exact Registration Number from the college roster.');
+          return;
+        }
+        if (password.length < 8 || password.length > 128) {
+          setErrorMessage('Password must be between 8 and 128 characters.');
+          return;
+        }
+        const result = await register(trimmedEmail, password, collegeStudentId);
+        setVerificationPending(result.verificationRequired);
+        setSuccessMessage('A 6-digit verification code has been sent to your email. Enter it below to activate your account.');
         setPassword('');
+      } catch (err) {
         setErrorMessage(formatAuthError(err));
       } finally {
         setSubmitting(false);
@@ -539,33 +564,19 @@ export function AuthModal({
               noValidate
               className="cg-enter space-y-3.5 text-sm"
             >
-              {tab === 'register' && (
-                <div>
-                  <label
-                    htmlFor="auth-name"
-                    className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]"
-                  >
-                    Full name
-                  </label>
-                  <div className="relative">
-                    <User
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#7f8ca3]"
-                    />
-                    <input
-                      id="auth-name"
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={80}
-                      disabled={isBusy}
-                      autoComplete="name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Your full name"
-                      className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 pl-10 pr-3.5 text-[13.5px] text-white placeholder:text-[#78849b] transition-colors focus:border-[#f59e0b]/75 focus:outline-none disabled:opacity-60"
-                    />
+              {tab === 'register' && !verificationPending && (
+                <>
+                  <div>
+                    <label htmlFor="auth-college-id" className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]">Registration Number</label>
+                    <input id="auth-college-id" type="text" required maxLength={40} disabled={isBusy} value={collegeStudentId} onChange={(e) => setCollegeStudentId(e.target.value)} placeholder="Enter your exact Registration Number" className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 px-3.5 text-[13.5px] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none disabled:opacity-60" />
                   </div>
+                </>
+              )}
+              {tab === 'register' && verificationPending && (
+                <div>
+                  <label htmlFor="auth-student-otp" className="mb-1.5 block text-[12px] font-semibold text-[#fde68a]">Email verification code</label>
+                  <input id="auth-student-otp" type="text" inputMode="numeric" pattern="[0-9]{6}" required minLength={6} maxLength={6} disabled={isBusy} autoComplete="one-time-code" value={studentOtp} onChange={(e) => setStudentOtp(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="Enter 6-digit code" className="font-mono-tabular h-11 w-full rounded-[11px] border border-[#f59e0b]/40 bg-[#050811]/90 px-3.5 text-[16px] tracking-[0.35em] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none" />
+                  <p className="mt-2 text-[11px] text-[#aeb9cb]">Check your email. The code expires after 10 minutes.</p>
                 </div>
               )}
 
@@ -587,7 +598,7 @@ export function AuthModal({
                       type="email"
                       required
                       maxLength={160}
-                      disabled={isBusy}
+                      disabled={isBusy || (tab === 'register' && verificationPending)}
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
@@ -629,7 +640,7 @@ export function AuthModal({
                 </div>
               )}
 
-              {(tab === 'login' || tab === 'register' || tab === 'reset') && (
+              {(tab === 'login' || (tab === 'register' && !verificationPending) || tab === 'reset') && (
                 <div>
                   <label
                     htmlFor="auth-password"
@@ -728,7 +739,7 @@ export function AuthModal({
                     Forgot password?
                   </button>
 
-                  {loginRole === 'ADMIN' && onOpenAdminSetup && (
+                  {loginRole === 'ADMIN' && onOpenAdminSetup && initialBootstrapAvailable && (
                     <button
                       type="button"
                       disabled={isBusy}

@@ -193,6 +193,8 @@ chatRouter.post(
             role: userRole,
             priorMessages,
             userContent: parsed.content,
+            courseId: req.user!.registeredCourseId,
+            assignedCourseIds: req.user!.assignedCourseIds,
             signal: abortController.signal,
             onToken: (delta) => {
               emittedAnyToken = true;
@@ -283,6 +285,8 @@ chatRouter.post(
         role: userRole,
         priorMessages,
         userContent: parsed.content,
+        courseId: req.user!.registeredCourseId,
+        assignedCourseIds: req.user!.assignedCourseIds,
       });
 
       const assistantMessage = await repo.createMessage({
@@ -480,6 +484,8 @@ conversationsRouter.post(
           role: req.user!.role,
           priorMessages,
           userContent: targetUserMsg.content,
+          courseId: req.user!.registeredCourseId,
+          assignedCourseIds: req.user!.assignedCourseIds,
         });
         content = result.text;
         refused = result.refused;

@@ -18,6 +18,20 @@ export type ErrorCode =
   | 'RESET_TOKEN_INVALID'
   | 'SERVER_ERROR';
 
+export interface StudentRosterRecord {
+  id: string; // exact original Registration Number from the official roster
+  collegeId: typeof COLLEGE_ID;
+  fullName: string;
+  courseId: string; // Academic Hub course ID, assigned by Admin
+  semesterId?: string | null;
+  semesterNumber?: number | null;
+  email?: string | null; // informational roster email; not used for student OTP
+  academicYear?: string | null;
+  isEligible: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface UserEntity {
   id: string;
   collegeId: typeof COLLEGE_ID;
@@ -31,9 +45,12 @@ export interface UserEntity {
   updatedAt: string;
   lastLoginAt: string | null;
   // Optional student academic registration (strictly separate from browsing filters)
+  collegeStudentId?: string | null;
   registeredCourseId?: string | null;
   registeredSemesterId?: string | null;
   registeredAcademicYear?: string | null;
+  /** Academic Hub course IDs assigned by Admin to teachers. */
+  assignedCourseIds?: string[];
   // CG-ADMIN-1: Admin security, passcode hash/fingerprint, and lockout fields (never exposed publicly)
   emailVerifiedAt?: string | null;
   adminPasscodeHash?: string | null;
@@ -47,6 +64,7 @@ export interface UserEntity {
 export type PublicUser = Omit<
   UserEntity,
   | 'passwordHash'
+  | 'collegeStudentId'
   | 'tokenVersion'
   | 'adminPasscodeHash'
   | 'adminPasscodeFingerprint'
@@ -251,6 +269,8 @@ export interface DocumentEntity {
   title: string;
   description: string;
   documentType: KnowledgeCategory | 'Handbook' | 'Syllabus' | 'Exam Notice' | 'Calendar' | 'Announcement' | 'Other';
+  /** Academic Hub course ID; null/ALL means common college-wide information. */
+  courseId?: string | null;
   sourceType?: DocumentSourceType;
   submittedBy: string;
   approvalStatus: DocumentApprovalStatus;
@@ -273,6 +293,8 @@ export interface DocumentChunkEntity {
   versionNumber: number;
   documentTitle: string;
   documentType: DocumentEntity['documentType'];
+  /** Copied from the parent document during indexing; ALL means college-wide. */
+  courseId?: string | null;
   sourceType: DocumentSourceType;
   pageNumber: number | null;
   sectionTitle: string | null;
@@ -347,7 +369,8 @@ export type AdminSetupTokenPurpose =
   | 'INITIAL_BOOTSTRAP'
   | 'ADMIN_INVITE'
   | 'PASSCODE_RESET'
-  | 'GMAIL_BOOTSTRAP_CONNECT';
+  | 'GMAIL_BOOTSTRAP_CONNECT'
+  | 'STUDENT_EMAIL_VERIFY';
 
 export interface AdminSetupTokenEntity {
   tokenHash: string; // SHA-256 of opaque token; raw token is never persisted
@@ -359,6 +382,9 @@ export interface AdminSetupTokenEntity {
   expiresAt: string;
   verifiedAt: string | null;
   usedAt: string | null;
+  failedAttempts?: number;
+  resendCount?: number;
+  lastSentAt?: string | null;
 }
 
 export interface EncryptedTokenBlobEntity {

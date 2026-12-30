@@ -127,6 +127,7 @@ export class StandardChunkingService implements ChunkingService {
     versionNumber: number;
     documentTitle: string;
     documentType: DocumentEntity['documentType'];
+    courseId?: string | null;
     sourceType: 'PDF' | 'MANUAL';
     drafts: TextChunkDraft[];
   }): DocumentChunkEntity[] {
@@ -139,6 +140,7 @@ export class StandardChunkingService implements ChunkingService {
       versionNumber: params.versionNumber,
       documentTitle: params.documentTitle,
       documentType: params.documentType,
+      courseId: params.courseId || 'UNASSIGNED',
       sourceType: params.sourceType,
       pageNumber: draft.pageNumber,
       sectionTitle: draft.sectionTitle,

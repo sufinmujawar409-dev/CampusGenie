@@ -1,5 +1,6 @@
 import { FolderOpen, Plus, Save, X } from 'lucide-react';
 import { FormEvent, useState } from 'react';
+import { apiClient, ApiError } from '../../utils/apiClient';
 import { DAYS_ORDER } from '../../data/previewData';
 import { DayOfWeek, StudyPlan, StudySession } from '../../types/campusgenie';
 import { hasOverlapInDay, validateTimeRange } from '../../utils/demoRouter';
@@ -40,6 +41,70 @@ export function StudyPlannerView({
   const [draft, setDraft] = useState<SessionDraft | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [planTitle, setPlanTitle] = useState(activePlan.title);
+  const [subjectsInput, setSubjectsInput] = useState('');
+  const [availableHoursInput, setAvailableHoursInput] = useState('');
+  const [prioritiesInput, setPrioritiesInput] = useState('');
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [plannerQuestion, setPlannerQuestion] = useState<string | null>(null);
+
+  const handleGenerateWithAi = async () => {
+    const subjects = subjectsInput.split(',').map((item) => item.trim()).filter(Boolean);
+    if (subjects.length === 0 || !availableHoursInput.trim()) {
+      setPlannerQuestion('Enter your subjects and the time you are available each day.');
+      return;
+    }
+    if (subjects.length > 12) {
+      setPlannerQuestion('Please enter no more than 12 subjects.');
+      return;
+    }
+
+    const allText = [subjectsInput, availableHoursInput, prioritiesInput].join(' ');
+    const language = /[\u0900-\u097F]/.test(allText)
+      ? 'hi'
+      : /\b(hai|hain|kya|mujhe|kaise|nahi|chahiye|batao)\b/i.test(allText)
+        ? 'hinglish'
+        : 'en';
+
+    setIsGenerating(true);
+    setPlannerQuestion(null);
+    try {
+      const result = await apiClient.post<{
+        needsClarification: boolean;
+        question?: string;
+        plan?: { title: string; days: StudyPlan['days'] };
+        model: string;
+      }>('/study-plans/generate', {
+        subjects,
+        availableHours: availableHoursInput.trim(),
+        priorities: prioritiesInput.trim(),
+        language,
+      });
+      if (result.needsClarification || !result.plan) {
+        setPlannerQuestion(result.question || 'Please share a little more detail about your available study time.');
+        return;
+      }
+
+      const updated: StudyPlan = {
+        ...activePlan,
+        title: result.plan.title,
+        days: result.plan.days,
+        updatedAt: Date.now(),
+        isPreview: true,
+      };
+      setPlanTitle(result.plan.title);
+      onUpdatePlan(updated);
+      setLayout('timetable');
+      onNotify('AI created your 7-day timetable. Review it and save a copy when ready.');
+    } catch (error) {
+      setPlannerQuestion(
+        error instanceof ApiError
+          ? error.message
+          : 'Could not generate your timetable. Please try again.',
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  };
 
   const openAddSession = () => {
     setFormError(null);
@@ -143,13 +208,13 @@ export function StudyPlannerView({
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[var(--line)] pb-5">
         <div>
           <p className="mb-1 text-xs font-medium text-[var(--muted)]">
-            Smart Feature · Local preview timetable
+            Smart Feature · AI-generated weekly timetable
           </p>
           <h1 className="font-display text-[clamp(1.75rem,2.8vw,2.3rem)] font-semibold leading-tight tracking-[-0.02em]">
             7-Day Study Planner
           </h1>
           <p className="mt-1 max-w-[60ch] text-sm text-[var(--muted)]">
-            Edit sessions in 24-hour format with overlap checks. Preview changes stay in browser storage only and are not saved to MongoDB Atlas.
+            Edit sessions in 24-hour format with overlap checks. Generate a structured weekly plan with AI, edit sessions, and save plans to your signed-in account.
           </p>
         </div>
 
@@ -212,7 +277,7 @@ export function StudyPlannerView({
             className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
           >
             <Save className="h-3.5 w-3.5" />
-            <span>Save preview</span>
+            <span>Save plan</span>
           </button>
         </div>
 
@@ -241,6 +306,32 @@ export function StudyPlannerView({
           </select>
         </div>
       </div>
+
+      <section className="mb-6 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+        <div className="mb-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--accent)]">AI study planner</p>
+          <h2 className="mt-1 text-lg font-semibold">Create your weekly timetable</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">Enter your subjects and real available study time. AI returns a structured 7-day plan with no overlapping sessions.</p>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <label className="text-xs font-semibold text-[var(--ink-secondary)]">
+            Subjects (separate with commas)
+            <input value={subjectsInput} onChange={(event) => setSubjectsInput(event.target.value)} placeholder="Java, Operating Systems, Python" className="mt-1 h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 text-sm font-normal text-[var(--ink)]" />
+          </label>
+          <label className="text-xs font-semibold text-[var(--ink-secondary)]">
+            Available time each day
+            <input value={availableHoursInput} onChange={(event) => setAvailableHoursInput(event.target.value)} placeholder="Monday-Friday 6 PM to 9 PM; weekends 10 AM to 1 PM" className="mt-1 h-10 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 text-sm font-normal text-[var(--ink)]" />
+          </label>
+          <label className="text-xs font-semibold text-[var(--ink-secondary)] md:col-span-2">
+            Priorities (optional)
+            <textarea value={prioritiesInput} onChange={(event) => setPrioritiesInput(event.target.value)} rows={2} placeholder="Give extra time to difficult subjects or an upcoming exam (do not enter unconfirmed exam dates)." className="mt-1 w-full rounded-lg border border-[var(--line-strong)] bg-[var(--bg)] px-3 py-2 text-sm font-normal text-[var(--ink)]" />
+          </label>
+        </div>
+        {plannerQuestion && <p role="status" className="mt-3 rounded-lg bg-[var(--surface-subtle)] px-3 py-2 text-sm text-[var(--ink-secondary)]">{plannerQuestion}</p>}
+        <button type="button" disabled={isGenerating} onClick={() => void handleGenerateWithAi()} className="mt-3 inline-flex h-10 items-center rounded-lg bg-[var(--accent)] px-4 text-sm font-semibold text-white disabled:cursor-wait disabled:opacity-60">
+          {isGenerating ? 'Generating timetable…' : 'Generate with AI'}
+        </button>
+      </section>
 
       {/* Layout Views */}
       {layout === 'timetable' && (

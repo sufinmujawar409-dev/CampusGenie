@@ -181,6 +181,7 @@ export interface DocumentRecord {
   title: string;
   description?: string;
   documentType: string;
+  courseId?: string | null;
   sourceType?: 'PDF' | 'MANUAL';
   collection?: 'OFFICIAL' | 'STUDENT_PRIVATE_NOTE';
   submittedBy: string;

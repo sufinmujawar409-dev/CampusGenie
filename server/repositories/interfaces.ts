@@ -34,6 +34,7 @@ import {
   UsageCounterEntity,
   UsageLimitsEntity,
   UserEntity,
+  StudentRosterRecord,
 } from '../types/domain';
 
 export type StorageKind = 'temporary-in-memory' | 'mongodb-atlas';
@@ -69,6 +70,11 @@ export interface CampusGenieRepository {
     options?: { incrementTokenVersion?: boolean },
   ): Promise<UserEntity | null>;
 
+  // Admin-managed student eligibility roster
+  listStudentRoster(): Promise<StudentRosterRecord[]>;
+  findStudentRosterRecord(collegeStudentId: string): Promise<StudentRosterRecord | null>;
+  saveStudentRosterRecords(records: StudentRosterRecord[]): Promise<number>;
+
   // Atomic one-time Admin bootstrap lock
   hasAdminBootstrapLock(): Promise<boolean>;
   isAdminBootstrapPermanentlyDisabled(): Promise<boolean>;
@@ -79,6 +85,10 @@ export interface CampusGenieRepository {
   // Admin setup / email-verification / invite / passcode-reset tokens (atomic single-use)
   saveAdminSetupToken(record: AdminSetupTokenEntity): Promise<void>;
   findAdminSetupTokenByHash(hash: string): Promise<AdminSetupTokenEntity | null>;
+  findLatestStudentEmailOtp(email: string): Promise<AdminSetupTokenEntity | null>;
+  claimStudentEmailOtpResend(hash: string, now: string, cooldownMs: number, maxResends: number): Promise<boolean>;
+  rollbackStudentEmailOtpResend(hash: string, claimedAt: string, previousLastSentAt: string, previousResendCount: number): Promise<boolean>;
+  incrementStudentEmailOtpAttempts(hash: string, maxAttempts: number): Promise<number | null>;
   markAdminSetupTokenVerified(hash: string, verifiedAt: string): Promise<AdminSetupTokenEntity | null>;
   consumeAdminSetupToken(
     hash: string,
@@ -146,6 +156,7 @@ export interface CampusGenieRepository {
   listDocumentsBySubmitter(userId: string): Promise<DocumentEntity[]>;
   listPendingDocuments(): Promise<DocumentEntity[]>;
   findDocumentById(id: string): Promise<DocumentEntity | null>;
+  updateDocumentCourseScope(documentId: string, courseId: string, updatedAt: string): Promise<DocumentEntity | null>;
   findActiveDocumentByChecksum(checksumSha256: string): Promise<DocumentEntity | null>;
   claimUploadChecksum(checksumSha256: string, lockToken: string, userId: string): Promise<boolean>;
   releaseUploadChecksum(checksumSha256: string, lockToken: string): Promise<void>;
@@ -179,7 +190,7 @@ export interface CampusGenieRepository {
       reviewedBy: string;
       reviewedAt: string;
       promotedStorageKey: string;
-      secondScannedAt: string;
+      secondScannedAt: string | null;
       scanEngine: string;
     },
   ): Promise<DocumentEntity | null>;
@@ -233,6 +244,7 @@ export interface CampusGenieRepository {
     topK: number;
     minSimilarity: number;
     documentTypes?: Array<DocumentEntity['documentType']>;
+    courseIds?: string[];
   }): Promise<{
     results: Array<{ chunk: DocumentChunkEntity; score: number }>;
     engine: 'atlas-vector-search' | 'cosine-fallback';
