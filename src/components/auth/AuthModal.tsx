@@ -232,7 +232,7 @@ export function AuthModal({
       setSubmitting(true);
       try {
         if (verificationPending) {
-          if (!/^\\d{6}$/.test(studentOtp)) {
+          if (!/^[0-9]{6}$/.test(studentOtp)) {
             setErrorMessage('Enter the 6-digit code sent to your email.');
             return;
           }
@@ -605,7 +605,7 @@ export function AuthModal({
                       type="email"
                       required
                       maxLength={160}
-                      disabled={isBusy}
+                      disabled={isBusy || (tab === 'register' && verificationPending)}
                       autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
@@ -647,7 +647,7 @@ export function AuthModal({
                 </div>
               )}
 
-              {(tab === 'login' || tab === 'register' || tab === 'reset') && (
+              {(tab === 'login' || (tab === 'register' && !verificationPending) || tab === 'reset') && (
                 <div>
                   <label
                     htmlFor="auth-password"
