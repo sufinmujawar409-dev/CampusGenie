@@ -134,7 +134,10 @@ export function KnowledgeCenterView({
     }
 
     try {
-      const res = await apiClient.uploadBinary<{ document: DocumentRecord }>('/documents/upload', file, {
+      const res = await apiClient.uploadBinary<{
+        document: DocumentRecord;
+        uploadSummary?: { scanStatus?: string; processingState?: string; readyForApproval?: boolean };
+      }>('/documents/upload', file, {
         headers: {
           'X-Doc-Title': file.name.replace(/\.[^/.]+$/, ''),
           'X-Doc-Description': `Uploaded by ${userName} (${role})`,
@@ -146,11 +149,14 @@ export function KnowledgeCenterView({
       if (res?.document) {
         onAddDocument(res.document);
       }
+      const genuinelyClean = res?.uploadSummary?.scanStatus === 'CLEAN';
       setPdfFeedback({
         ok: true,
-        text: `PDF uploaded to private quarantine, scanned CLEAN by ClamAV, and queued for Admin review (${formatFileSize(file.size)}).`,
+        text: genuinelyClean
+          ? `PDF uploaded, scanned CLEAN by ClamAV, and queued for Admin review (${formatFileSize(file.size)}).`
+          : `PDF uploaded to private quarantine. A real ClamAV scan is not available, so real approval is blocked. Admin may use the separate demonstration workflow (${formatFileSize(file.size)}).`,
       });
-      onNotify('Official PDF uploaded and scanned.');
+      onNotify(genuinelyClean ? 'Official PDF uploaded and scanned.' : 'PDF uploaded; real security scan is unavailable.');
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'PDF upload failed.';
       setPdfFeedback({ ok: false, text: msg });
@@ -574,7 +580,7 @@ export function KnowledgeCenterView({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
-                            {isAdmin && doc.approvalStatus === 'PENDING' && (
+                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.find((v) => v.versionId === doc.currentVersionId)?.scanStatus === 'CLEAN' && (
                               <>
                                 <button
                                   type="button"
