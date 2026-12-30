@@ -398,6 +398,22 @@ export class MongoRepository implements CampusGenieRepository {
     return { tokenHash: doc._id, purpose: doc.purpose, email: doc.email, userId: doc.userId, invitedBy: doc.invitedBy, createdAt: doc.createdAt, expiresAt: doc.expiresAt.toISOString(), verifiedAt: doc.verifiedAt, usedAt: doc.usedAt, failedAttempts: doc.failedAttempts ?? 0, resendCount: doc.resendCount ?? 0, lastSentAt: doc.lastSentAt ?? doc.createdAt };
   }
 
+  async claimStudentEmailOtpResend(hash: string, now: string, cooldownMs: number, maxResends: number): Promise<boolean> {
+    const nowDate = new Date(now);
+    const cutoff = new Date(nowDate.getTime() - cooldownMs);
+    const result = await this.col<AdminSetupTokenDoc>('adminSetupTokens').updateOne(
+      {
+        _id: hash,
+        purpose: 'STUDENT_EMAIL_VERIFY',
+        usedAt: null,
+        resendCount: { $lt: maxResends },
+        lastSentAt: { $lte: cutoff },
+      },
+      { $set: { usedAt: now, lastSentAt: now }, $inc: { resendCount: 1 } },
+    );
+    return result.modifiedCount === 1;
+  }
+
   async incrementStudentEmailOtpAttempts(hash: string, maxAttempts: number): Promise<number | null> {
     const doc = await this.col<AdminSetupTokenDoc>('adminSetupTokens').findOneAndUpdate(
       { _id: hash, purpose: 'STUDENT_EMAIL_VERIFY', usedAt: null, expiresAt: { $gt: new Date() }, failedAttempts: { $lt: maxAttempts } },
