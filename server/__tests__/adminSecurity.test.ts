@@ -86,6 +86,7 @@ async function runTests() {
   let secondAdminPasscode = '';
   let secondAdminId = '';
   // Student token is issued only after roster match and OTP verification.
+  let verifiedStudentEmail = '';
   let teacherToken = '';
 
   try {
@@ -675,6 +676,7 @@ async function runTests() {
         const activatedStudent = await repo.findUserByEmail(studentEmail);
         assert(activatedStudent?.emailVerifiedAt);
         assert.equal(activatedStudent?.accountStatus, 'ACTIVE');
+        verifiedStudentEmail = studentEmail;
 
         const replayedOtp = await reqJson(
           baseUrl,
@@ -1187,7 +1189,7 @@ async function runTests() {
         {
           method: 'POST',
           body: JSON.stringify({
-            email: 'asha.student@klebcagokak.edu.in',
+            email: verifiedStudentEmail,
             password: 'StudentPassword#1',
           }),
         },
