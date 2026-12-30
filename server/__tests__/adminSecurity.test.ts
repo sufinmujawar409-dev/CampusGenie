@@ -618,7 +618,7 @@ async function runTests() {
         setEmailTransportFactoryForTest(() => ({
           sendMail: async (message) => {
             const text = String(message.text ?? '');
-            const match = text.match(/verification code is (\\d{6})/i);
+            const match = text.match(/verification code is (\d{6})/i);
             capturedOtp = match?.[1] ?? '';
             return { messageId: 'campusgenie-test-email' };
           },
