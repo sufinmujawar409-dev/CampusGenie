@@ -64,7 +64,7 @@ export function KnowledgeCenterView({
   const [coursesLoading, setCoursesLoading] = useState(false);
   const [syllabusCourseId, setSyllabusCourseId] = useState('');
   const [syllabusBusy, setSyllabusBusy] = useState(false);
-  const [syllabusResults, setSyllabusResults] = useState<Array<{ fileName: string; documentId?: string; pageCount?: number; semesters?: Array<{ semesterNumber: number; semesterName: string | null; versionNumber: number; status: string; subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }> }>; error?: string }>>([]);
+  const [syllabusResults, setSyllabusResults] = useState<Array<{ fileName: string; documentId?: string; pageCount?: number; warnings?: string[]; semesters?: Array<{ semesterNumber: number; semesterName: string | null; versionNumber: number; status: string; subjects: Array<{ name: string; code: string | null; sourcePages: number[]; units: Array<{ unitNumber: number; title: string }> }> }>; error?: string }>>([]);
   const syllabusInputRef = useRef<HTMLInputElement | null>(null);
   const [syllabusHistory, setSyllabusHistory] = useState<Array<{
     id: string;
@@ -243,12 +243,13 @@ export function KnowledgeCenterView({
           const saved = await apiClient.post<{
             documentId: string;
             pageCount: number;
+            warnings: string[];
             semesters: Array<{
               semesterNumber: number;
               semesterName: string | null;
               versionNumber: number;
               status: string;
-              subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }>;
+              subjects: Array<{ name: string; code: string | null; sourcePages: number[]; units: Array<{ unitNumber: number; title: string }> }>;
             }>;
             publicationStatus: string;
           }>(`/documents/${encodeURIComponent(upload.document.id)}/syllabus-import-draft`, {});
@@ -256,6 +257,7 @@ export function KnowledgeCenterView({
             fileName: file.name,
             documentId: saved.documentId,
             pageCount: saved.pageCount,
+            warnings: saved.warnings,
             semesters: saved.semesters,
           });
         } catch (err) {
@@ -1129,6 +1131,14 @@ export function KnowledgeCenterView({
                   ) : (
                     <>
                       <p className="mt-2 text-xs text-[var(--muted)]">{result.pageCount} readable PDF pages · Not published</p>
+                      {result.warnings && result.warnings.length > 0 && (
+                        <div className="mt-3 rounded-lg border border-[var(--amber)]/30 bg-[var(--amber-soft)] p-3">
+                          <p className="text-[11px] font-semibold text-[var(--amber)]">AI extraction warnings</p>
+                          <ul className="mt-1 list-disc space-y-1 pl-4 text-[11px] text-[var(--ink-secondary)]">
+                            {result.warnings.map((warning, warningIndex) => <li key={warningIndex}>{warning}</li>)}
+                          </ul>
+                        </div>
+                      )}
                       <div className="mt-3 space-y-3">
                         {(result.semesters ?? []).map((semester) => (
                           <div key={semester.semesterNumber} className="rounded-lg border border-[var(--line)] p-3">
@@ -1137,6 +1147,7 @@ export function KnowledgeCenterView({
                               {semester.subjects.map((subject, subjectIndex) => (
                                 <li key={`${subject.code ?? subject.name}-${subjectIndex}`} className="text-xs text-[var(--ink-secondary)]">
                                   <span className="font-medium">{subject.name}</span>{subject.code ? ` · ${subject.code}` : ''} · {subject.units.length} units
+                                  {subject.sourcePages?.length ? <span className="ml-1 text-[var(--muted)]">· PDF pages {subject.sourcePages.join(', ')}</span> : null}
                                 </li>
                               ))}
                             </ul>
