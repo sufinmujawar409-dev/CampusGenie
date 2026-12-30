@@ -450,6 +450,13 @@ documentsRouter.post(
   async (req: AuthenticatedRequest, res: Response, next) => {
     try {
       const parsed = submitDocumentMetaSchema.parse(req.body);
+      if (
+        req.user!.role === 'TEACHER' &&
+        !(req.user!.assignedCourseIds ?? []).includes(parsed.courseId)
+      ) {
+        sendError(res, 403, 'FORBIDDEN', 'You can submit document metadata only for courses assigned by Admin.');
+        return;
+      }
       const now = new Date().toISOString();
       const docId = `doc-${crypto.randomUUID()}`;
       const versionId = `ver-${crypto.randomUUID()}`;
@@ -460,6 +467,7 @@ documentsRouter.post(
         title: parsed.title,
         description: parsed.description,
         documentType: parsed.documentType,
+        courseId: parsed.courseId,
         sourceType: 'PDF',
         submittedBy: req.user!.id,
         approvalStatus: 'PENDING',
