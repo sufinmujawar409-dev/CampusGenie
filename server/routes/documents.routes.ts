@@ -166,7 +166,8 @@ knowledgeRouter.get('/sources/:sourceId', async (req: AuthenticatedRequest, res:
     if (
       !doc ||
       doc.approvalStatus !== 'APPROVED' ||
-      (req.user!.role === 'STUDENT' && ![req.user!.registeredCourseId, 'ALL', null, undefined].includes(doc.courseId))
+      (req.user!.role === 'STUDENT' && ![req.user!.registeredCourseId, 'ALL', null, undefined].includes(doc.courseId)) ||
+      (req.user!.role === 'TEACHER' && doc.submittedBy !== req.user!.id && ![...(req.user!.assignedCourseIds ?? []), 'ALL', null, undefined].includes(doc.courseId))
     ) {
       sendError(res, 404, 'NOT_FOUND', 'Verified source not found.');
       return;
@@ -210,7 +211,10 @@ documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) 
       role === 'ADMIN'
         ? all
         : role === 'TEACHER'
-          ? all.filter((d) => d.approvalStatus === 'APPROVED' || d.submittedBy === userId)
+          ? all.filter((d) =>
+              d.submittedBy === userId ||
+              (d.approvalStatus === 'APPROVED' && [ ...(req.user!.assignedCourseIds ?? []), 'ALL', null, undefined ].includes(d.courseId)),
+            )
           : all.filter((d) =>
               d.approvalStatus === 'APPROVED' &&
               [req.user!.registeredCourseId, 'ALL', null, undefined].includes(d.courseId),
@@ -664,6 +668,10 @@ documentsRouter.put(
       }
 
       const parsed = updateManualEntrySchema.parse(req.body);
+      if (req.user!.role === 'TEACHER' && parsed.courseId !== undefined && !(req.user!.assignedCourseIds ?? []).includes(parsed.courseId)) {
+        sendError(res, 403, 'FORBIDDEN', 'You can assign a submission only to courses assigned by Admin.');
+        return;
+      }
       const now = new Date().toISOString();
       const newVersionId = `ver-man-${crypto.randomUUID()}`;
       const latestVersionNum = existing.versions.reduce((max, v) => Math.max(max, v.versionNumber), 0);
