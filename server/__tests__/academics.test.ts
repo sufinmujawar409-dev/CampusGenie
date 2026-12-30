@@ -448,6 +448,61 @@ async function main() {
       assert.ok(adminVisibleIds.includes(id), `Admin must see ${id}`);
     }
     console.log('  OK [9A-3]: Assigned teacher course scope and Admin-wide document visibility verified.');
+    // 9B. Vector-search candidates must be course-filtered before RAG passage verification.
+    const ragChunks = scopedDocs.map((item, index) => ({
+      id: `chk-${item.id}`,
+      collegeId: COLLEGE_ID,
+      documentId: item.id,
+      versionId: `ver-${item.id}`,
+      versionNumber: 1,
+      documentTitle: `Approved ${item.courseId} scope test`,
+      documentType: 'Handbook' as const,
+      courseId: item.courseId,
+      sourceType: 'MANUAL' as const,
+      pageNumber: 1,
+      sectionTitle: 'Course access test',
+      chunkIndex: index,
+      text: `Content for ${item.courseId}`,
+      embedding: [1, 0],
+      embeddingModel: 'test-embedding',
+      embeddingDimensions: 2,
+      isCurrentApproved: false,
+      indexingState: 'PENDING_ACTIVATE' as const,
+      createdAt: scopeNow,
+      updatedAt: scopeNow,
+    }));
+    await repo.stageDocumentChunks(ragChunks);
+    for (const item of scopedDocs) {
+      await repo.activateDocumentVersionChunks({
+        documentId: item.id,
+        versionId: `ver-${item.id}`,
+        activatedAt: scopeNow,
+      });
+    }
+    const bcaVector = await repo.searchApprovedChunksByVector({
+      queryVector: [1, 0], topK: 10, minSimilarity: 0.5, courseIds: [bca.id, 'ALL'],
+    });
+    const bcaVectorIds = bcaVector.results.map(({ chunk }) => chunk.documentId);
+    assert.deepEqual(new Set(bcaVectorIds), new Set(['doc-scope-bca', 'doc-scope-all']));
+    const bbaVector = await repo.searchApprovedChunksByVector({
+      queryVector: [1, 0], topK: 10, minSimilarity: 0.5, courseIds: [bba.id, 'ALL'],
+    });
+    assert.deepEqual(
+      new Set(bbaVector.results.map(({ chunk }) => chunk.documentId)),
+      new Set(['doc-scope-bba', 'doc-scope-all']),
+    );
+    const bcomVector = await repo.searchApprovedChunksByVector({
+      queryVector: [1, 0], topK: 10, minSimilarity: 0.5, courseIds: [bcom.id, 'ALL'],
+    });
+    assert.deepEqual(
+      new Set(bcomVector.results.map(({ chunk }) => chunk.documentId)),
+      new Set(['doc-scope-bcom', 'doc-scope-all']),
+    );
+    const unassignedVector = await repo.searchApprovedChunksByVector({
+      queryVector: [1, 0], topK: 10, minSimilarity: 0.5, courseIds: [],
+    });
+    assert.equal(unassignedVector.results.length, 0);
+    console.log('  OK [9B]: Course isolation enforced at vector-search candidate stage.');
 
     // 9B. Legacy document classification is Admin-only and updates document + chunk scope.
     const legacyNow = new Date().toISOString();
