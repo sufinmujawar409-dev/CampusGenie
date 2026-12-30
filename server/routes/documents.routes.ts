@@ -645,8 +645,10 @@ documentsRouter.get(
       if (
         doc.sourceType !== 'PDF' ||
         !version?.storageKey ||
-        (role === 'STUDENT' &&
-          (version.approvalStatus !== 'APPROVED' || !version.isCurrentApproved))
+        (role !== 'ADMIN' &&
+          isApproved &&
+          (version.approvalStatus !== 'APPROVED' || !version.isCurrentApproved)) ||
+        (role === 'STUDENT' && !isApproved)
       ) {
         sendError(res, 404, 'NOT_FOUND', 'Document file not found.');
         return;
