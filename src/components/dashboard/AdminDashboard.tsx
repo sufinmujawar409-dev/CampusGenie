@@ -91,7 +91,7 @@ export function AdminDashboard({
   onOpenAuth,
   onNotify,
 }: AdminDashboardProps) {
-  const isLiveAdmin = authenticatedUser?.role === 'ADMIN';
+  const isLiveAdmin = String(authenticatedUser?.role ?? '').toUpperCase() === 'ADMIN';
   const displayName = authenticatedUser ? authenticatedUser.name : previewUserName;
 
   const [dashboardTab, setDashboardTab] = useState<'overview' | 'research'>('overview');
