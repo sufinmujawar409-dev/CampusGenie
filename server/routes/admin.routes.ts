@@ -145,7 +145,11 @@ adminRouter.put(
 // Users management
 adminRouter.get('/users', async (_req: AuthenticatedRequest, res: Response, next) => {
   try {
-    const users = (await getRepository().listUsers()).map(toPublicUser);
+    const users = (await getRepository().listUsers()).map((user) => ({
+      ...toPublicUser(user),
+      // Registration Number is exposed only in this Admin-protected roster governance endpoint.
+      ...(user.role === 'STUDENT' ? { collegeStudentId: user.collegeStudentId ?? null } : {}),
+    }));
     sendSuccess(res, { users }, 'Users retrieved');
   } catch (err) {
     next(err);
