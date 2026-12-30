@@ -716,7 +716,7 @@ async function main() {
         mimeType: 'application/pdf',
         fileSizeBytes: 128,
         checksumSha256: 'a'.repeat(64),
-        storageKey: 'quarantine/kle-bca-gokak/doc-pdf-awaiting-scan/ver-pdf-awaiting-scan.pdf',
+        storageKey: 'quarantine/kle-bca-gokak/doc-pdf-no-scan-required/ver-pdf-no-scan-required.pdf',
         submittedBy: teacher.user.id,
         approvalStatus: 'PENDING',
         scanStatus: 'NOT_SCANNED_PREVIEW',
@@ -740,7 +740,7 @@ async function main() {
       updatedAt: pendingPdfAt,
     });
     assert.equal(
-      (await api(baseUrl, 'POST', '/admin/documents/doc-pdf-awaiting-scan/approve', teacher.token)).status,
+      (await api(baseUrl, 'POST', '/admin/documents/doc-pdf-no-scan-required/approve', teacher.token)).status,
       403,
       'Teachers must never access the Admin document approval endpoint',
     );
