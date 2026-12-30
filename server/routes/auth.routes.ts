@@ -49,6 +49,7 @@ import {
   loginSchema,
   registerSchema,
   resetPasswordSchema,
+  verifyStudentEmailOtpSchema,
 } from '../utils/validation';
 
 export const authRouter = Router();
@@ -556,54 +557,88 @@ authRouter.post('/bootstrap/complete', sensitiveActionLimiter, handleBootstrapCo
 authRouter.post('/bootstrap-admin', sensitiveActionLimiter, handleBootstrapComplete);
 
 // Public signup always assigns STUDENT role; Zod .strict() rejects injected role fields.
-authRouter.post('/register', async (req: AuthenticatedRequest, res: Response, next) => {
+authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const parsed = registerSchema.parse(req.body);
     const email = normalizeEmail(parsed.email);
+    const collegeStudentId = parsed.collegeStudentId.trim().toUpperCase();
     const repo = getRepository();
-
+    const roster = await repo.findStudentRosterRecord(collegeStudentId);
+    if (!roster || !roster.isEligible || roster.courseId !== parsed.courseId) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Student details could not be matched with the Admin-approved college roster.');
+      return;
+    }
+    const course = await repo.findAcademicCourseById(roster.courseId);
+    if (!course || course.status !== 'ACTIVE') {
+      sendError(res, 400, 'VALIDATION_ERROR', 'The assigned course is not currently active.');
+      return;
+    }
+    if (await repo.findUserByEmail(email)) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Unable to register with this email address.');
+      return;
+    }
     const now = new Date().toISOString();
     const user: UserEntity = {
-      id: `usr-${crypto.randomUUID()}`,
-      collegeId: COLLEGE_ID,
-      name: parsed.name,
-      email,
-      passwordHash: await hashPassword(parsed.password),
-      role: 'STUDENT',
-      accountStatus: 'ACTIVE',
-      tokenVersion: 1,
-      createdAt: now,
-      updatedAt: now,
-      lastLoginAt: now,
+      id: `usr-${crypto.randomUUID()}`, collegeId: COLLEGE_ID, name: parsed.name, email,
+      passwordHash: await hashPassword(parsed.password), role: 'STUDENT', accountStatus: 'DEACTIVATED',
+      tokenVersion: 1, createdAt: now, updatedAt: now, lastLoginAt: null,
+      registeredCourseId: roster.courseId, emailVerifiedAt: null,
     };
-
-    try {
-      await repo.createUser(user);
-    } catch (err) {
-      if (err instanceof DuplicateResourceError) {
-        sendError(res, 400, 'VALIDATION_ERROR', 'Unable to register with this email address.');
-        return;
-      }
-      throw err;
-    }
-
-    const { token } = signAccessToken(user);
-    setSessionCookie(req, res, token);
-
+    await repo.createUser(user);
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    await repo.saveAdminSetupToken({
+      tokenHash: hashOpaqueToken(`student-email-otp:${email}:${otp}`), purpose: 'STUDENT_EMAIL_VERIFY',
+      email, userId: user.id, invitedBy: null, createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
+    });
+    await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
     await recordAudit({
-      actorUserId: user.id,
-      actorRole: 'STUDENT',
-      action: 'USER_REGISTERED',
-      targetType: 'USER',
-      targetId: user.id,
-      summary: 'New student account registered.',
+      actorUserId: user.id, actorRole: 'STUDENT', action: 'STUDENT_REGISTRATION_PENDING_EMAIL_VERIFICATION',
+      targetType: 'USER', targetId: user.id, summary: 'Roster-matched student registration awaiting email OTP verification.',
       requestId: req.requestId,
     });
-
-    sendSuccess(res, { user: toPublicUser(user), token }, 'Account created successfully', 201);
+    sendSuccess(res, { verificationRequired: true, emailHint: maskEmailHint(email) }, 'Verification code sent to your email.', 202);
   } catch (err) {
+    if (err instanceof DuplicateResourceError) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Unable to register with these details.');
+      return;
+    }
     next(err);
   }
+});
+
+authRouter.post('/verify-student-email', sensitiveActionLimiter, async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const parsed = verifyStudentEmailOtpSchema.parse(req.body);
+    const email = normalizeEmail(parsed.email);
+    const repo = getRepository();
+    const tokenHash = hashOpaqueToken(`student-email-otp:${email}:${parsed.otp}`);
+    const token = await repo.consumeAdminSetupToken(tokenHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY');
+    if (!token?.userId || token.email !== email) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid or expired.');
+      return;
+    }
+    const user = await repo.findUserById(token.userId);
+    if (!user || user.email !== email || user.role !== 'STUDENT') {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid or expired.');
+      return;
+    }
+    const activated = await repo.updateUser(user.id, {
+      accountStatus: 'ACTIVE', emailVerifiedAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    });
+    if (!activated) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Unable to activate this student account.');
+      return;
+    }
+    const { token: accessToken } = signAccessToken(activated);
+    setSessionCookie(req, res, accessToken);
+    await recordAudit({
+      actorUserId: activated.id, actorRole: 'STUDENT', action: 'STUDENT_EMAIL_VERIFIED',
+      targetType: 'USER', targetId: activated.id, summary: 'Student email verified and account activated.',
+      requestId: req.requestId,
+    });
+    sendSuccess(res, { user: toPublicUser(activated), token: accessToken }, 'Email verified. Student account activated.', 200);
+  } catch (err) { next(err); }
 });
 
 authRouter.post('/login', async (req: AuthenticatedRequest, res: Response, next) => {
