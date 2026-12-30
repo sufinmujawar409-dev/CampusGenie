@@ -152,6 +152,7 @@ export interface CampusGenieRepository {
   listDocumentsBySubmitter(userId: string): Promise<DocumentEntity[]>;
   listPendingDocuments(): Promise<DocumentEntity[]>;
   findDocumentById(id: string): Promise<DocumentEntity | null>;
+  updateDocumentCourseScope(documentId: string, courseId: string, updatedAt: string): Promise<DocumentEntity | null>;
   findActiveDocumentByChecksum(checksumSha256: string): Promise<DocumentEntity | null>;
   claimUploadChecksum(checksumSha256: string, lockToken: string, userId: string): Promise<boolean>;
   releaseUploadChecksum(checksumSha256: string, lockToken: string): Promise<void>;
