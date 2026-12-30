@@ -205,6 +205,7 @@ export async function generateChatReply(params: {
   priorMessages: MessageEntity[];
   userContent: string;
   courseId?: string | null;
+  assignedCourseIds?: string[];
   signal?: AbortSignal;
 }): Promise<ChatGenerationResult> {
   const ai = getGeminiClient();
@@ -213,6 +214,7 @@ export async function generateChatReply(params: {
   const retrieved = await retrieveApprovedPassages(params.userContent, {
     topK: env.rag.topK,
     ...(params.role === 'STUDENT' ? { courseIds: params.courseId ? [params.courseId, 'ALL'] : [] } : {}),
+    ...(params.role === 'TEACHER' ? { courseIds: [...(params.assignedCourseIds ?? []), 'ALL'] } : {}),
   });
   const systemInstruction = buildChatSystemInstruction(params.role, retrieved, params.userContent.trim().length >= 3 ? params.userContent : (params.priorMessages.slice().reverse().find((message) => message.role === 'user')?.content ?? params.userContent));
   const history = buildStatelessHistory(params.priorMessages, params.userContent);
