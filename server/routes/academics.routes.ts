@@ -808,6 +808,14 @@ academicsRouter.post(
     try {
       const parsed = createAcademicSubmissionSchema.parse(req.body);
       const repo = getRepository();
+      const teacherCourseIds = req.user!.assignedCourseIds ?? [];
+      const requireTeacherCourse = (courseId: string) => {
+        if (req.user!.role === 'TEACHER' && !teacherCourseIds.includes(courseId)) {
+          sendError(res, 403, 'FORBIDDEN', 'You can submit academic changes only for courses assigned by Admin.');
+          return false;
+        }
+        return true;
+      };
 
       // Validate proposedData strictly against the target entity schema
       let validatedData: Record<string, unknown>;
@@ -820,10 +828,12 @@ academicsRouter.post(
             sendError(res, 400, 'VALIDATION_ERROR', 'targetId is required for UPDATE_COURSE.');
             return;
           }
-          if (!(await repo.findAcademicCourseById(parsed.targetId))) {
+          const targetCourse = await repo.findAcademicCourseById(parsed.targetId);
+          if (!targetCourse) {
             sendError(res, 404, 'NOT_FOUND', 'Target course not found.');
             return;
           }
+          if (!requireTeacherCourse(targetCourse.id)) return;
           validatedData = updateCourseSchema.parse(parsed.proposedData);
           break;
         case 'CREATE_SEMESTER':
@@ -831,16 +841,23 @@ academicsRouter.post(
             sendError(res, 400, 'VALIDATION_ERROR', 'A valid courseId is required for CREATE_SEMESTER.');
             return;
           }
+          if (!requireTeacherCourse(parsed.courseId)) return;
           validatedData = {
             ...createSemesterSchema.parse(parsed.proposedData),
             publicationStatus: 'PENDING',
           };
           break;
         case 'UPDATE_SEMESTER':
-          if (!parsed.targetId || !(await repo.findAcademicSemesterById(parsed.targetId))) {
+          if (!parsed.targetId) {
             sendError(res, 404, 'NOT_FOUND', 'Target semester not found.');
             return;
           }
+          const targetSemester = await repo.findAcademicSemesterById(parsed.targetId);
+          if (!targetSemester) {
+            sendError(res, 404, 'NOT_FOUND', 'Target semester not found.');
+            return;
+          }
+          if (!requireTeacherCourse(targetSemester.courseId)) return;
           validatedData = updateSemesterSchema.parse(parsed.proposedData);
           break;
         case 'CREATE_SUBJECT': {
@@ -853,19 +870,27 @@ academicsRouter.post(
             sendError(res, 400, 'VALIDATION_ERROR', 'Semester does not belong to the specified course.');
             return;
           }
+          if (!requireTeacherCourse(parsed.courseId)) return;
           validatedData = {
             ...createSubjectSchema.parse(parsed.proposedData),
             publicationStatus: 'PENDING',
           };
           break;
         }
-        case 'UPDATE_SUBJECT':
-          if (!parsed.targetId || !(await repo.findAcademicSubjectById(parsed.targetId))) {
+        case 'UPDATE_SUBJECT': {
+          if (!parsed.targetId) {
             sendError(res, 404, 'NOT_FOUND', 'Target subject not found.');
             return;
           }
+          const targetSubject = await repo.findAcademicSubjectById(parsed.targetId);
+          if (!targetSubject) {
+            sendError(res, 404, 'NOT_FOUND', 'Target subject not found.');
+            return;
+          }
+          if (!requireTeacherCourse(targetSubject.courseId)) return;
           validatedData = updateSubjectSchema.parse(parsed.proposedData);
           break;
+        }
       }
 
       const now = new Date().toISOString();
