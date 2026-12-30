@@ -1,0 +1,376 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createApp } from '../../server';
+import { processApprovedDocument } from '../rag/ragPipeline';
+import { configureStorageForTest } from '../repositories';
+import { MemoryRepository } from '../repositories/memoryRepository';
+import { COLLEGE_ID, UserEntity } from '../types/domain';
+import { AppError } from '../utils/apiResponse';
+import { hashPassword, signAccessToken } from '../utils/security';
+
+async function api(
+  baseUrl: string,
+  method: string,
+  path: string,
+  token?: string,
+  body?: unknown,
+): Promise<{ status: number; json: Record<string, any> | null }> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const json = (await res.json().catch(() => null)) as Record<string, any> | null;
+  return { status: res.status, json };
+}
+
+async function makeUser(
+  repo: MemoryRepository,
+  id: string,
+  email: string,
+  role: UserEntity['role'],
+): Promise<{ user: UserEntity; token: string }> {
+  const now = new Date().toISOString();
+  const user: UserEntity = {
+    id,
+    collegeId: COLLEGE_ID,
+    name: `Test ${role}`,
+    email,
+    passwordHash: await hashPassword('StrongPass!123'),
+    role,
+    accountStatus: 'ACTIVE',
+    tokenVersion: 1,
+    createdAt: now,
+    updatedAt: now,
+    lastLoginAt: now,
+  };
+  await repo.createUser(user);
+  const { token } = signAccessToken(user);
+  return { user, token };
+}
+
+async function main() {
+  console.log('=== Academic Hub Integration Tests ===');
+  const repo = new MemoryRepository();
+  configureStorageForTest('memory', repo);
+
+  const student = await makeUser(repo, 'usr-stu-1', 'stu1@kle.edu', 'STUDENT');
+  const teacher = await makeUser(repo, 'usr-tea-1', 'tea1@kle.edu', 'TEACHER');
+  const teacher2 = await makeUser(repo, 'usr-tea-2', 'tea2@kle.edu', 'TEACHER');
+  const admin = await makeUser(repo, 'usr-adm-1', 'adm1@kle.edu', 'ADMIN');
+
+  const app = createApp();
+  const server = http.createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === 'object');
+  const baseUrl = `http://127.0.0.1:${addr.port}/api/v1`;
+
+  try {
+    // 1. Auth required
+    const unauth = await api(baseUrl, 'GET', '/academics/courses');
+    assert.equal(unauth.status, 401, 'Unauthenticated request must return 401');
+    console.log('  OK [1]: Unauthenticated blocked (401).');
+
+    // 2. Seeded research & inactive drafts never auto-published to students
+    const stuInitial = await api(baseUrl, 'GET', '/academics/courses', student.token);
+    assert.equal(stuInitial.status, 200);
+    assert.equal(stuInitial.json?.data.courses.length, 0, 'Students must not see INACTIVE seeded drafts');
+
+    const admInitial = await api(baseUrl, 'GET', '/academics/courses', admin.token);
+    assert.equal(admInitial.status, 200);
+    assert.equal(admInitial.json?.data.courses.length, 4, 'Admin should see 4 seeded draft courses (BCA, BBA, BCOM, BA)');
+
+    const admResearch = await api(baseUrl, 'GET', '/academics/research-sources', admin.token);
+    assert.equal(admResearch.status, 200);
+    assert.ok(admResearch.json?.data.sources.length >= 6);
+    assert.ok(
+      admResearch.json?.data.sources.every((s: { reviewStatus: string }) => s.reviewStatus === 'PENDING_REVIEW'),
+      'All seeded research sources must start PENDING_REVIEW',
+    );
+    console.log('  OK [2]: Seeded research sources & draft courses strictly hidden from students.');
+
+    // 3. RBAC enforcement
+    assert.equal((await api(baseUrl, 'GET', '/academics/research-sources', student.token)).status, 403);
+    assert.equal((await api(baseUrl, 'GET', '/academics/submissions', student.token)).status, 403);
+    assert.equal(
+      (await api(baseUrl, 'POST', '/academics/courses', student.token, { code: 'MCA', name: 'MCA' })).status,
+      403,
+    );
+    assert.equal(
+      (await api(baseUrl, 'POST', '/academics/courses', teacher.token, { code: 'MCA', name: 'MCA' })).status,
+      403,
+    );
+    console.log('  OK [3]: Role permissions strictly enforced (403).');
+
+    // 4. Unsafe URL scheme rejected
+    const badUrlRes = await api(baseUrl, 'POST', '/academics/research-sources', teacher.token, {
+      courseCode: 'BCA',
+      semesterRange: 'Sem 1',
+      syllabusScheme: 'RCU-SEP-UG-2024',
+      academicYear: '2024-25',
+      sourceTitle: 'Bad Link',
+      officialUrl: 'javascript:alert(1)',
+      retrievalDate: '2026-12-29',
+      verificationStatus: 'PRELIMINARY_RESEARCH',
+    });
+    assert.equal(badUrlRes.status, 400, 'javascript: URL must be rejected');
+    console.log('  OK [4]: Unsafe javascript: source URL blocked (400).');
+
+    // 5. Admin activates BCA & BCOM; duplicate code prevented
+    const bca = admInitial.json?.data.courses.find((c: { code: string }) => c.code === 'BCA');
+    const bcom = admInitial.json?.data.courses.find((c: { code: string }) => c.code === 'BCOM');
+    assert.ok(bca && bcom);
+    assert.equal(
+      (await api(baseUrl, 'PATCH', `/academics/courses/${bca.id}`, admin.token, {
+        status: 'ACTIVE',
+        verificationStatus: 'VERIFIED_OFFICIAL',
+      })).status,
+      200,
+    );
+    assert.equal(
+      (await api(baseUrl, 'PATCH', `/academics/courses/${bcom.id}`, admin.token, {
+        status: 'ACTIVE',
+      })).status,
+      200,
+    );
+    const dupCourse = await api(baseUrl, 'POST', '/academics/courses', admin.token, {
+      code: 'bca',
+      name: 'Duplicate BCA',
+    });
+    assert.equal(dupCourse.status, 409, 'Duplicate course code must return 409');
+    console.log('  OK [5]: Course activation & duplicate code guard (409).');
+
+    // 6. Semester CRUD & duplicate prevention
+    const sem1Res = await api(baseUrl, 'POST', `/academics/courses/${bca.id}/semesters`, admin.token, {
+      semesterNumber: 1,
+      name: 'Semester 1',
+      academicYear: '2024-25',
+      syllabusScheme: 'RCU-SEP-UG-2024',
+      publicationStatus: 'APPROVED',
+      verificationStatus: 'VERIFIED_OFFICIAL',
+    });
+    assert.equal(sem1Res.status, 201);
+    const sem1 = sem1Res.json?.data.semester;
+
+    const sem2DraftRes = await api(baseUrl, 'POST', `/academics/courses/${bca.id}/semesters`, admin.token, {
+      semesterNumber: 2,
+      name: 'Semester 2',
+      academicYear: '2024-25',
+      syllabusScheme: 'RCU-SEP-UG-2024',
+      publicationStatus: 'DRAFT',
+      verificationStatus: 'NOT_YET_VERIFIED',
+    });
+    assert.equal(sem2DraftRes.status, 201);
+    const sem2Draft = sem2DraftRes.json?.data.semester;
+
+    const dupSem = await api(baseUrl, 'POST', `/academics/courses/${bca.id}/semesters`, admin.token, {
+      semesterNumber: 1,
+      name: 'Semester 1 Copy',
+      academicYear: '2024-25',
+      syllabusScheme: 'RCU-SEP-UG-2024',
+    });
+    assert.equal(dupSem.status, 409, 'Duplicate semester must return 409');
+
+    const sem1Historical = await api(baseUrl, 'POST', `/academics/courses/${bca.id}/semesters`, admin.token, {
+      semesterNumber: 1,
+      name: 'Semester 1 (NEP)',
+      academicYear: '2023-24',
+      syllabusScheme: 'NEP-2020',
+      publicationStatus: 'APPROVED',
+      verificationStatus: 'HISTORICAL',
+    });
+    assert.equal(sem1Historical.status, 201);
+
+    const stuSems = await api(baseUrl, 'GET', `/academics/courses/${bca.id}/semesters`, student.token);
+    assert.equal(stuSems.json?.data.semesters.length, 2);
+    assert.ok(stuSems.json?.data.semesters.every((s: { publicationStatus: string }) => s.publicationStatus === 'APPROVED'));
+    console.log('  OK [6]: Semester duplicate prevention & student visibility verified.');
+
+    // 7. Subject CRUD with null unverified code/credits & duplicate guards
+    const sub1Res = await api(
+      baseUrl,
+      'POST',
+      `/academics/courses/${bca.id}/semesters/${sem1.id}/subjects`,
+      admin.token,
+      {
+        name: 'Problem Solving Techniques',
+        code: null,
+        credits: null,
+        classification: 'THEORY_AND_PRACTICAL',
+        units: [{ unitNumber: 1, title: 'Algorithms', chapters: ['Flowcharts', 'Pseudocode'] }],
+        publicationStatus: 'APPROVED',
+        verificationStatus: 'PRELIMINARY_RESEARCH',
+        sourceInfo: {
+          sourceTitle: 'RCU Portal',
+          officialUrl: 'https://rcub.ac.in',
+          retrievalDate: '2026-12-29',
+        },
+      },
+    );
+    assert.equal(sub1Res.status, 201);
+
+    const dupSubName = await api(
+      baseUrl,
+      'POST',
+      `/academics/courses/${bca.id}/semesters/${sem1.id}/subjects`,
+      admin.token,
+      { name: 'problem solving techniques' },
+    );
+    assert.equal(dupSubName.status, 409, 'Duplicate subject name must return 409');
+
+    const badDocLink = await api(
+      baseUrl,
+      'POST',
+      `/academics/courses/${bca.id}/semesters/${sem1.id}/subjects`,
+      admin.token,
+      { name: 'DBMS', syllabusDocumentId: 'doc-missing' },
+    );
+    assert.equal(badDocLink.status, 400);
+    console.log('  OK [7]: Subject creation (nullable code/credits), duplicate guard & doc ref check verified.');
+
+    // 8. Teacher submission workflow (pending hidden, reject w/ reason, approve publishes, RBAC)
+    const prop1 = await api(baseUrl, 'POST', '/academics/submissions', teacher.token, {
+      submissionType: 'CREATE_SUBJECT',
+      courseId: bca.id,
+      semesterId: sem1.id,
+      summaryTitle: 'Propose Data Structures',
+      verificationStatus: 'PRELIMINARY_RESEARCH',
+      proposedData: { name: 'Data Structures', classification: 'THEORY' },
+    });
+    assert.equal(prop1.status, 201);
+    assert.equal(prop1.json?.data.submission.status, 'PENDING');
+    const subId1 = prop1.json?.data.submission.id;
+
+    const t2List = await api(baseUrl, 'GET', '/academics/submissions', teacher2.token);
+    assert.equal(t2List.json?.data.submissions.length, 0);
+
+    assert.equal(
+      (await api(baseUrl, 'POST', `/academics/submissions/${subId1}/approve`, teacher.token)).status,
+      403,
+    );
+
+    const rejRes = await api(baseUrl, 'POST', `/academics/submissions/${subId1}/reject`, admin.token, {
+      reason: 'Attach official RCU PDF reference first.',
+    });
+    assert.equal(rejRes.status, 200);
+    assert.equal(rejRes.json?.data.submission.status, 'REJECTED');
+
+    assert.equal(
+      (await api(baseUrl, 'GET', `/academics/courses/${bca.id}/semesters/${sem1.id}/subjects`, student.token))
+        .json?.data.subjects.length,
+      1,
+    );
+
+    const prop2 = await api(baseUrl, 'POST', '/academics/submissions', teacher.token, {
+      submissionType: 'CREATE_SUBJECT',
+      courseId: bca.id,
+      semesterId: sem1.id,
+      summaryTitle: 'Propose Computer Fundamentals',
+      verificationStatus: 'VERIFIED_OFFICIAL',
+      proposedData: { name: 'Computer Fundamentals', code: 'BCA101', credits: 4, classification: 'THEORY' },
+      sourceInfo: { sourceTitle: 'RCU Verified PDF', officialUrl: 'https://rcub.ac.in', retrievalDate: '2026-12-29' },
+    });
+    const subId2 = prop2.json?.data.submission.id;
+    const appRes = await api(baseUrl, 'POST', `/academics/submissions/${subId2}/approve`, admin.token);
+    assert.equal(appRes.status, 200);
+    assert.equal(
+      (await api(baseUrl, 'POST', `/academics/submissions/${subId2}/approve`, admin.token)).status,
+      409,
+      'Re-approving already approved submission must return 409',
+    );
+    const stuSubsAfter = await api(
+      baseUrl,
+      'GET',
+      `/academics/courses/${bca.id}/semesters/${sem1.id}/subjects`,
+      student.token,
+    );
+    assert.equal(stuSubsAfter.json?.data.subjects.length, 2);
+    console.log('  OK [8]: Teacher submission approval, rejection, isolation & publishing verified.');
+
+    // 9. Student registered profile vs separate browsing
+    assert.equal(
+      (await api(baseUrl, 'PATCH', '/academics/my-profile', student.token, {
+        registeredCourseId: bca.id,
+        registeredSemesterId: sem2Draft.id,
+      })).status,
+      400,
+      'Student must not register to DRAFT semester',
+    );
+    assert.equal(
+      (await api(baseUrl, 'PATCH', '/academics/my-profile', student.token, {
+        registeredCourseId: bca.id,
+        registeredSemesterId: sem1.id,
+      })).status,
+      200,
+    );
+    await api(baseUrl, 'GET', `/academics/courses/${bcom.id}/semesters`, student.token);
+    const profCheck = await api(baseUrl, 'GET', '/academics/my-profile', student.token);
+    assert.equal(profCheck.json?.data.profile.registeredCourseId, bca.id);
+    assert.equal(profCheck.json?.data.profile.registeredSemesterId, sem1.id);
+    console.log('  OK [9]: Student registered course/semester kept separate from browsing.');
+
+    // 10. RAG blocks PRELIMINARY_RESEARCH / NOT_YET_VERIFIED / UNAVAILABLE documents even if APPROVED
+    const now = new Date().toISOString();
+    for (const verif of ['PRELIMINARY_RESEARCH', 'NOT_YET_VERIFIED', 'UNAVAILABLE'] as const) {
+      const docId = `doc-unverif-${verif}`;
+      const verId = `ver-${verif}`;
+      await repo.createDocument({
+        id: docId,
+        collegeId: COLLEGE_ID,
+        title: `Unverified ${verif}`,
+        description: 'Should never be indexed by RAG.',
+        documentType: 'Syllabus',
+        sourceType: 'MANUAL',
+        submittedBy: admin.user.id,
+        approvalStatus: 'APPROVED',
+        processingState: 'PENDING_APPROVAL',
+        verificationStatus: verif,
+        currentVersionId: verId,
+        versions: [
+          {
+            versionId: verId,
+            versionNumber: 1,
+            fileName: 'unverif.txt',
+            mimeType: 'text/plain',
+            fileSizeBytes: 30,
+            checksumSha256: null,
+            storageKey: `manual/${docId}`,
+            submittedBy: admin.user.id,
+            approvalStatus: 'APPROVED',
+            scanStatus: 'CLEAN',
+            processingState: 'PENDING_APPROVAL',
+            verificationStatus: verif,
+            reviewedBy: admin.user.id,
+            reviewedAt: now,
+            rejectionReason: null,
+            isCurrentApproved: true,
+            createdAt: now,
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      });
+      let err: unknown = null;
+      try {
+        await processApprovedDocument(docId, verId);
+      } catch (e) {
+        err = e;
+      }
+      assert.ok(err instanceof AppError && err.statusCode === 409, `${verif} must be blocked from RAG`);
+    }
+    console.log('  OK [10]: RAG blocked PRELIMINARY_RESEARCH, NOT_YET_VERIFIED, and UNAVAILABLE docs.');
+
+    console.log('\n=== ALL 10 ACADEMIC HUB TEST SUITES PASSED ===');
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+main().catch((err) => {
+  console.error('ACADEMIC HUB TEST FAILED:', err);
+  process.exit(1);
+});

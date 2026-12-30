@@ -1,0 +1,6 @@
+{
+  "name": "CampusGenie",
+  "description": "Your College. Your Knowledge. Your AI Genie. AI-powered campus assistant for KLE College of BCA, Gokak.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

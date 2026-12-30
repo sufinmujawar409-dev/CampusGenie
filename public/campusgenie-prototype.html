@@ -1,0 +1,3452 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CampusGenie — KLE College of BCA, Gokak</title>
+    <meta
+      name="description"
+      content="Your College. Your Knowledge. Your AI Genie. AI-powered campus assistant for KLE College of BCA, Gokak."
+    />
+    <meta property="og:title" content="CampusGenie — KLE College of BCA, Gokak" />
+    <meta
+      property="og:description"
+      content="Your College. Your Knowledge. Your AI Genie. AI-powered campus assistant for KLE College of BCA, Gokak."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* ============================================================
+         DESIGN TOKENS — Editorial Academic Workspace (60 / 30 / 10)
+         ============================================================ */
+      :root {
+        --bg: #f6f7fa;
+        --surface: #ffffff;
+        --surface-subtle: #eff1f6;
+        --surface-hover: #e8ecf3;
+        --ink: #111b2b;
+        --ink-secondary: #3f4b5e;
+        --muted: #667387;
+        --line: #dfe4ec;
+        --line-strong: #cbd2df;
+
+        /* Deep collegiate navy sidebar */
+        --nav-bg: #0f1929;
+        --nav-surface: #17243a;
+        --nav-hover: #1f304b;
+        --nav-line: #23334e;
+        --nav-ink: #eef2f8;
+        --nav-muted: #93a3bc;
+
+        /* Refined 10% accent system */
+        --accent: #2d4bc4;
+        --accent-hover: #243ea6;
+        --accent-soft: #eef2fd;
+        --teal: #0d7a74;
+        --teal-soft: #e8f5f4;
+        --amber: #a85507;
+        --amber-soft: #fdf3e6;
+        --danger: #b42336;
+        --danger-soft: #fdecef;
+
+        /* Student chat bubble (PRD: neutral grey on right) */
+        --user-bubble-bg: #e7eaf0;
+        --user-bubble-ink: #111b2b;
+
+        /* Radius & elevation (single-level) */
+        --radius-sm: 8px;
+        --radius-md: 12px;
+        --radius-lg: 16px;
+        --shadow-sm: 0 1px 2px rgba(17, 27, 43, 0.04);
+        --shadow-composer: 0 8px 24px rgba(17, 27, 43, 0.07);
+
+        /* Typography (2 + 1 rule) */
+        --font-display: "Fraunces", Georgia, Cambria, serif;
+        --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+        --sidebar-w: 272px;
+        --topbar-h: 60px;
+        --ease: cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .dark {
+        --bg: #0b111b;
+        --surface: #121b2a;
+        --surface-subtle: #182336;
+        --surface-hover: #1f2c42;
+        --ink: #edf2f8;
+        --ink-secondary: #c5d0e0;
+        --muted: #8b9bb3;
+        --line: #212f45;
+        --line-strong: #2d3f5b;
+
+        --nav-bg: #080d16;
+        --nav-surface: #101826;
+        --nav-hover: #172336;
+        --nav-line: #1c283d;
+        --nav-ink: #edf2f8;
+        --nav-muted: #8495af;
+
+        --accent: #6c8cff;
+        --accent-hover: #839eff;
+        --accent-soft: #1a2542;
+        --teal: #3dc4bb;
+        --teal-soft: #11292b;
+        --amber: #f0ad58;
+        --amber-soft: #2a1f12;
+        --danger: #f07685;
+        --danger-soft: #2e171d;
+
+        --user-bubble-bg: #243146;
+        --user-bubble-ink: #f1f5fa;
+        --shadow-sm: none;
+        --shadow-composer: 0 12px 32px rgba(0, 0, 0, 0.35);
+      }
+
+      /* ============================================================
+         BASE & ACCESSIBILITY
+         ============================================================ */
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--font-body);
+        font-size: 15px;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+        overflow-x: hidden;
+      }
+
+      .dark body {
+        letter-spacing: 0.008em;
+      }
+
+      button, input, textarea, select {
+        font-family: inherit;
+        color: inherit;
+      }
+
+      button {
+        cursor: pointer;
+        border: 0;
+        background: transparent;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        border: 0;
+      }
+
+      .tabular {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+
+      /* ============================================================
+         APP SHELL (Sidebar + Main Workspace)
+         ============================================================ */
+      .app {
+        display: flex;
+        min-height: 100vh;
+        min-height: 100dvh;
+        width: 100%;
+      }
+
+      /* ---- SIDEBAR ---- */
+      .sidebar {
+        width: var(--sidebar-w);
+        flex-shrink: 0;
+        background: var(--nav-bg);
+        color: var(--nav-ink);
+        border-right: 1px solid var(--nav-line);
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        height: 100dvh;
+        position: sticky;
+        top: 0;
+        padding: 20px 16px 16px;
+        z-index: 40;
+        transition: transform 200ms var(--ease);
+      }
+
+      .sidebar-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(5, 10, 18, 0.56);
+        z-index: 35;
+        opacity: 0;
+        transition: opacity 180ms var(--ease);
+      }
+
+      .brand-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 4px 14px;
+      }
+
+      .brand-lockup {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--nav-ink);
+        min-width: 0;
+      }
+
+      .brand-emblem {
+        width: 32px;
+        height: 32px;
+        flex-shrink: 0;
+        border-radius: 9px;
+        background: var(--nav-surface);
+        border: 1px solid var(--nav-line);
+        display: grid;
+        place-items: center;
+        color: #7ea0ff;
+      }
+
+      .brand-name {
+        font-family: var(--font-display);
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1;
+        white-space: nowrap;
+      }
+
+      .mobile-close-btn {
+        display: none;
+        width: 36px;
+        height: 36px;
+        border-radius: var(--radius-sm);
+        color: var(--nav-muted);
+        place-items: center;
+      }
+
+      .mobile-close-btn:hover {
+        background: var(--nav-hover);
+        color: var(--nav-ink);
+      }
+
+      .college-meta {
+        font-size: 12px;
+        color: var(--nav-muted);
+        padding: 0 4px 16px;
+        border-bottom: 1px solid var(--nav-line);
+        margin-bottom: 14px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .new-chat-btn {
+        width: 100%;
+        height: 42px;
+        padding: 0 14px;
+        border-radius: var(--radius-sm);
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 13.5px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+        transition: background 160ms var(--ease), transform 140ms var(--ease);
+      }
+
+      .new-chat-btn:hover {
+        background: var(--accent-hover);
+      }
+
+      .new-chat-btn:active {
+        transform: translateY(1px);
+      }
+
+      .search-wrap {
+        position: relative;
+        margin-top: 12px;
+      }
+
+      .search-wrap svg {
+        position: absolute;
+        left: 11px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--nav-muted);
+        pointer-events: none;
+      }
+
+      .search-input {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px 0 34px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--nav-line);
+        background: var(--nav-surface);
+        color: var(--nav-ink);
+        font-size: 13px;
+        transition: border-color 150ms var(--ease);
+      }
+
+      .search-input::placeholder {
+        color: var(--nav-muted);
+      }
+
+      .search-input:focus {
+        outline: none;
+        border-color: #6c8cff;
+      }
+
+      .mobile-nav-list {
+        display: none;
+        flex-direction: column;
+        gap: 2px;
+        margin-top: 14px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--nav-line);
+      }
+
+      .mobile-nav-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 40px;
+        padding: 0 10px;
+        border-radius: var(--radius-sm);
+        color: var(--nav-muted);
+        font-size: 13.5px;
+        font-weight: 500;
+        text-align: left;
+      }
+
+      .mobile-nav-item:hover,
+      .mobile-nav-item.active {
+        background: var(--nav-hover);
+        color: var(--nav-ink);
+      }
+
+      .history-scroll {
+        flex: 1;
+        overflow-y: auto;
+        margin: 14px -4px 10px;
+        padding: 0 4px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--nav-line) transparent;
+      }
+
+      .history-group {
+        margin-bottom: 16px;
+      }
+
+      .history-group-label {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--nav-muted);
+        padding: 4px 10px 6px;
+      }
+
+      .history-item {
+        position: relative;
+        display: flex;
+        align-items: center;
+        border-radius: var(--radius-sm);
+        transition: background 140ms var(--ease);
+      }
+
+      .history-item:hover,
+      .history-item.active {
+        background: var(--nav-hover);
+      }
+
+      .history-item-btn {
+        flex: 1;
+        min-width: 0;
+        height: 36px;
+        padding: 0 8px 0 10px;
+        text-align: left;
+        font-size: 13px;
+        color: #c8d3e4;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .history-item.active .history-item-btn,
+      .history-item:hover .history-item-btn {
+        color: #ffffff;
+      }
+
+      .history-item-actions {
+        display: none;
+        align-items: center;
+        padding-right: 4px;
+        gap: 2px;
+      }
+
+      .history-item:hover .history-item-actions,
+      .history-item:focus-within .history-item-actions,
+      .history-item.active .history-item-actions {
+        display: flex;
+      }
+
+      .history-mini-btn {
+        width: 26px;
+        height: 26px;
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        color: var(--nav-muted);
+      }
+
+      .history-mini-btn:hover {
+        background: rgba(255, 255, 255, 0.08);
+        color: #ffffff;
+      }
+
+      .history-mini-btn.danger:hover {
+        color: #ff8e9b;
+      }
+
+      .history-empty {
+        font-size: 12.5px;
+        color: var(--nav-muted);
+        padding: 12px 10px;
+      }
+
+      /* ---- ROLE PREVIEW + PROFILE FOOTER ---- */
+      .sidebar-footer {
+        border-top: 1px solid var(--nav-line);
+        padding-top: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .role-switch-label {
+        font-size: 11px;
+        color: var(--nav-muted);
+        padding: 0 4px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .role-segmented {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 2px;
+        padding: 3px;
+        background: var(--nav-surface);
+        border: 1px solid var(--nav-line);
+        border-radius: var(--radius-sm);
+      }
+
+      .role-btn {
+        height: 30px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--nav-muted);
+        white-space: nowrap;
+        transition: background 150ms var(--ease), color 150ms var(--ease);
+      }
+
+      .role-btn:hover {
+        color: var(--nav-ink);
+      }
+
+      .role-btn.active {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .profile-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px;
+        border-radius: var(--radius-sm);
+        text-align: left;
+        transition: background 150ms var(--ease);
+      }
+
+      .profile-btn:hover {
+        background: var(--nav-hover);
+      }
+
+      .avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: #23365a;
+        border: 1px solid #36507e;
+        color: #dce6f7;
+        font-size: 13px;
+        font-weight: 600;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+
+      .profile-info {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .profile-name {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--nav-ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .profile-role {
+        font-size: 11.5px;
+        color: var(--nav-muted);
+        white-space: nowrap;
+      }
+
+      /* ============================================================
+         MAIN WORKSPACE & TOP BAR (3-Zone Contract)
+         ============================================================ */
+      .main {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        min-height: 100dvh;
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 25;
+        height: var(--topbar-h);
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+        padding: 0 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 32px;
+      }
+
+      .topbar-zone-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      .mobile-menu-btn {
+        display: none;
+        width: 40px;
+        height: 40px;
+        margin-left: -8px;
+        border-radius: var(--radius-sm);
+        place-items: center;
+        color: var(--ink);
+      }
+
+      .mobile-menu-btn:hover {
+        background: var(--surface-subtle);
+      }
+
+      .topbar-wordmark {
+        font-family: var(--font-display);
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .topbar-nav {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+      }
+
+      .nav-link {
+        position: relative;
+        height: var(--topbar-h);
+        padding: 0 2px;
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--muted);
+        white-space: nowrap;
+        flex-shrink: 0;
+        display: inline-flex;
+        align-items: center;
+        transition: color 150ms var(--ease);
+      }
+
+      .nav-link:hover {
+        color: var(--ink);
+      }
+
+      .nav-link.active {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .nav-link.active::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 2px;
+        background: var(--accent);
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .icon-btn {
+        height: 38px;
+        min-width: 38px;
+        padding: 0 10px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink-secondary);
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background 150ms var(--ease), border-color 150ms var(--ease), color 150ms var(--ease);
+      }
+
+      .icon-btn:hover {
+        background: var(--surface-subtle);
+        border-color: var(--line-strong);
+        color: var(--ink);
+      }
+
+      /* ---- VIEW CONTAINERS ---- */
+      .view {
+        display: none;
+        flex: 1;
+        flex-direction: column;
+      }
+
+      .view.active {
+        display: flex;
+      }
+
+      .page-container {
+        width: min(1000px, 100%);
+        margin: 0 auto;
+        padding: 40px 32px 48px;
+        flex: 1;
+      }
+
+      /* ============================================================
+         CHAT VIEW — WELCOME SCREEN & CONVERSATION
+         ============================================================ */
+      .chat-scroll {
+        flex: 1;
+        width: min(920px, 100%);
+        margin: 0 auto;
+        padding: 36px 28px 24px;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .welcome {
+        margin: auto 0;
+        padding: 12px 0 24px;
+      }
+
+      .welcome-hero {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 32px;
+        padding-bottom: 28px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .welcome-kicker {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--accent);
+        margin-bottom: 10px;
+      }
+
+      .welcome-title {
+        font-family: var(--font-display);
+        font-size: clamp(2rem, 3.8vw, 3.1rem);
+        font-weight: 600;
+        line-height: 1.12;
+        letter-spacing: -0.025em;
+        color: var(--ink);
+        margin: 0 0 12px;
+        text-wrap: balance;
+        max-width: 18ch;
+      }
+
+      .welcome-tagline {
+        font-size: 15.5px;
+        color: var(--muted);
+        margin: 0;
+        max-width: 52ch;
+      }
+
+      /* Architectural SVG illustration (replaces generic floating orb) */
+      .hero-crest {
+        width: 128px;
+        height: 128px;
+        flex-shrink: 0;
+        border-radius: 20px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        display: grid;
+        place-items: center;
+        color: var(--accent);
+      }
+
+      .suggestions-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 28px 0 14px;
+      }
+
+      .suggestions-head h2 {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink);
+        margin: 0;
+      }
+
+      .suggestions-head span {
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      .suggestion-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .suggestion-card {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        text-align: left;
+        padding: 20px;
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        box-shadow: var(--shadow-sm);
+        transition: transform 170ms var(--ease), border-color 170ms var(--ease);
+      }
+
+      .suggestion-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--accent);
+      }
+
+      .suggestion-card:active {
+        transform: translateY(0);
+      }
+
+      .suggestion-top {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+
+      .suggestion-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
+        display: grid;
+        place-items: center;
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .suggestion-card[data-kind="planner"] .suggestion-icon {
+        background: var(--teal-soft);
+        color: var(--teal);
+      }
+
+      .suggestion-card[data-kind="events"] .suggestion-icon {
+        background: var(--amber-soft);
+        color: var(--amber);
+      }
+
+      .suggestion-card[data-kind="academic"] .suggestion-icon {
+        background: var(--surface-subtle);
+        color: var(--ink-secondary);
+      }
+
+      .suggestion-index {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .suggestion-title {
+        font-size: 15px;
+        font-weight: 600;
+        color: var(--ink);
+        margin: 0 0 6px;
+      }
+
+      .suggestion-prompt {
+        font-size: 13.5px;
+        color: var(--muted);
+        line-height: 1.48;
+        margin: 0 0 12px;
+        flex: 1;
+      }
+
+      .suggestion-meta {
+        font-size: 12px;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .quick-test-bar {
+        margin-top: 22px;
+        padding-top: 16px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .quick-test-text {
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+
+      .text-link-btn {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--accent);
+        padding: 4px 2px;
+        white-space: nowrap;
+        text-underline-offset: 3px;
+      }
+
+      .text-link-btn:hover {
+        text-decoration: underline;
+      }
+
+      /* ---- MESSAGES ---- */
+      .messages {
+        display: none;
+        flex-direction: column;
+        gap: 24px;
+        padding-bottom: 24px;
+      }
+
+      .messages.active {
+        display: flex;
+      }
+
+      .msg-row {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .msg-row.user {
+        align-items: flex-end;
+      }
+
+      .msg-row.assistant {
+        align-items: flex-start;
+      }
+
+      .msg-author {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--muted);
+        padding: 0 2px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .msg-bubble {
+        max-width: min(76ch, 86%);
+        font-size: 14.5px;
+        line-height: 1.65;
+        word-wrap: break-word;
+      }
+
+      .msg-row.user .msg-bubble {
+        background: var(--user-bubble-bg);
+        color: var(--user-bubble-ink);
+        padding: 12px 16px;
+        border-radius: 16px 16px 4px 16px;
+      }
+
+      .msg-row.assistant .msg-bubble {
+        background: var(--surface);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        padding: 16px 20px;
+        border-radius: 4px 16px 16px 16px;
+        box-shadow: var(--shadow-sm);
+        width: 100%;
+        max-width: 100%;
+      }
+
+      .msg-bubble p {
+        margin: 0 0 10px;
+      }
+
+      .msg-bubble p:last-child {
+        margin-bottom: 0;
+      }
+
+      .msg-bubble ul {
+        margin: 6px 0 10px;
+        padding-left: 20px;
+      }
+
+      .msg-bubble li {
+        margin-bottom: 4px;
+      }
+
+      .msg-bubble strong {
+        font-weight: 600;
+      }
+
+      .msg-citation {
+        margin-top: 12px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+        font-size: 12.5px;
+        color: var(--muted);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        align-items: center;
+      }
+
+      .msg-citation strong {
+        color: var(--teal);
+        font-weight: 600;
+      }
+
+      .msg-fallback-note {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-subtle);
+        font-size: 12.5px;
+        color: var(--ink-secondary);
+      }
+
+      /* Typing Indicator */
+      .typing-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 0;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .typing-bars {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        height: 14px;
+      }
+
+      .typing-bars span {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--muted);
+        animation: bounce 1.1s infinite ease-in-out;
+      }
+
+      .typing-bars span:nth-child(2) { animation-delay: 0.16s; }
+      .typing-bars span:nth-child(3) { animation-delay: 0.32s; }
+
+      @keyframes bounce {
+        0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+        40% { opacity: 1; transform: translateY(-3px); }
+      }
+
+      /* Message Actions */
+      .msg-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding-left: 2px;
+        flex-wrap: wrap;
+      }
+
+      .action-btn {
+        height: 30px;
+        padding: 0 9px;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+        transition: background 140ms var(--ease), color 140ms var(--ease);
+      }
+
+      .action-btn:hover {
+        background: var(--surface-subtle);
+        color: var(--ink);
+      }
+
+      .action-btn.active {
+        color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      /* Inline Timetable inside Chat */
+      .inline-widget {
+        margin-top: 14px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+
+      .inline-widget-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+
+      .inline-widget-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .inline-widget-sub {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .week-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+        gap: 10px;
+      }
+
+      .day-card {
+        padding: 12px;
+        border-radius: var(--radius-sm);
+        background: var(--bg);
+        border: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .day-card-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .day-name {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .day-goal-label {
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .session-item {
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .session-time {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        color: var(--accent);
+        display: block;
+      }
+
+      .session-subject {
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .session-topic {
+        color: var(--muted);
+      }
+
+      .session-break {
+        font-size: 11.5px;
+        color: var(--amber);
+        margin-top: auto;
+        padding-top: 6px;
+        border-top: 1px dashed var(--line);
+      }
+
+      .json-block {
+        margin-top: 12px;
+        padding: 12px 14px;
+        border-radius: var(--radius-sm);
+        background: var(--surface-subtle);
+        border: 1px solid var(--line);
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        line-height: 1.55;
+        overflow-x: auto;
+        max-height: 260px;
+        color: var(--ink-secondary);
+        white-space: pre;
+      }
+
+      /* ---- STICKY COMPOSER ---- */
+      .composer-dock {
+        position: sticky;
+        bottom: 0;
+        z-index: 20;
+        padding: 12px 28px 18px;
+        background: linear-gradient(to bottom, transparent, var(--bg) 28%);
+      }
+
+      .composer-shell {
+        width: min(864px, 100%);
+        margin: 0 auto;
+        background: var(--surface);
+        border: 1px solid var(--line-strong);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-composer);
+        padding: 8px 8px 8px 10px;
+        display: flex;
+        align-items: flex-end;
+        gap: 8px;
+        transition: border-color 150ms var(--ease);
+      }
+
+      .composer-shell:focus-within {
+        border-color: var(--accent);
+      }
+
+      .attach-btn {
+        width: 40px;
+        height: 40px;
+        flex-shrink: 0;
+        border-radius: var(--radius-sm);
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+        transition: background 140ms var(--ease), color 140ms var(--ease);
+      }
+
+      .attach-btn:hover {
+        background: var(--surface-subtle);
+        color: var(--ink);
+      }
+
+      .composer-input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: none;
+        background: transparent;
+        resize: none;
+        min-height: 40px;
+        max-height: 140px;
+        padding: 9px 4px;
+        font-size: 14.5px;
+        line-height: 1.45;
+        color: var(--ink);
+      }
+
+      .composer-input::placeholder {
+        color: var(--muted);
+      }
+
+      .send-btn {
+        height: 40px;
+        padding: 0 18px;
+        flex-shrink: 0;
+        border-radius: 10px;
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 13.5px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        transition: background 150ms var(--ease), transform 120ms var(--ease);
+      }
+
+      .send-btn:hover {
+        background: var(--accent-hover);
+      }
+
+      .send-btn.stop-mode {
+        background: var(--danger);
+      }
+
+      .composer-footnote {
+        text-align: center;
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-top: 8px;
+      }
+
+      /* ============================================================
+         DEDICATED VIEWS (Planner / Events / Docs / Admin)
+         ============================================================ */
+      .page-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 20px;
+        padding-bottom: 22px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 28px;
+        flex-wrap: wrap;
+      }
+
+      .page-kicker {
+        font-size: 12.5px;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      .page-title {
+        font-family: var(--font-display);
+        font-size: clamp(1.75rem, 2.8vw, 2.3rem);
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin: 0 0 6px;
+        line-height: 1.15;
+      }
+
+      .page-desc {
+        font-size: 14.5px;
+        color: var(--muted);
+        margin: 0;
+        max-width: 60ch;
+      }
+
+      .segmented {
+        display: inline-flex;
+        padding: 3px;
+        background: var(--surface-subtle);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-sm);
+        gap: 2px;
+      }
+
+      .seg-btn {
+        height: 32px;
+        padding: 0 12px;
+        border-radius: 6px;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--muted);
+        white-space: nowrap;
+        transition: background 150ms var(--ease), color 150ms var(--ease);
+      }
+
+      .seg-btn.active {
+        background: var(--surface);
+        color: var(--ink);
+        box-shadow: var(--shadow-sm);
+      }
+
+      .primary-btn {
+        height: 38px;
+        padding: 0 16px;
+        border-radius: var(--radius-sm);
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        white-space: nowrap;
+      }
+
+      .primary-btn:hover {
+        background: var(--accent-hover);
+      }
+
+      .secondary-btn {
+        height: 36px;
+        padding: 0 14px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--line-strong);
+        background: var(--surface);
+        color: var(--ink);
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+
+      .secondary-btn:hover {
+        background: var(--surface-subtle);
+      }
+
+      .notice-row {
+        padding: 12px 16px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--line);
+        background: var(--surface-subtle);
+        font-size: 13px;
+        color: var(--ink-secondary);
+        margin-bottom: 22px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+
+      /* Full Table */
+      .table-wrap {
+        width: 100%;
+        overflow-x: auto;
+        border: 1px solid var(--line);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      table.data-table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 640px;
+        font-size: 13px;
+      }
+
+      .data-table th,
+      .data-table td {
+        padding: 12px 14px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+
+      .data-table th {
+        background: var(--surface-subtle);
+        font-weight: 600;
+        color: var(--ink-secondary);
+        white-space: nowrap;
+      }
+
+      .data-table tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .data-table tbody tr:hover {
+        background: var(--bg);
+      }
+
+      /* Empty State */
+      .empty-state {
+        padding: 48px 24px;
+        text-align: center;
+        border: 1px dashed var(--line-strong);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+      }
+
+      .empty-state h3 {
+        font-family: var(--font-display);
+        font-size: 20px;
+        font-weight: 600;
+        margin: 0 0 8px;
+      }
+
+      .empty-state p {
+        font-size: 14px;
+        color: var(--muted);
+        max-width: 48ch;
+        margin: 0 auto 20px;
+      }
+
+      /* Event cards */
+      .events-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .event-card {
+        padding: 20px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--line);
+        background: var(--surface);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .event-meta {
+        font-size: 12px;
+        color: var(--muted);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .event-title {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 0;
+      }
+
+      .event-desc {
+        font-size: 13.5px;
+        color: var(--ink-secondary);
+        margin: 0;
+        line-height: 1.5;
+      }
+
+      .event-details {
+        margin-top: 8px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+        font-size: 12.5px;
+        color: var(--muted);
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      /* Upload Zone */
+      .dropzone {
+        padding: 36px 24px;
+        border: 1.5px dashed var(--line-strong);
+        border-radius: var(--radius-md);
+        background: var(--surface);
+        text-align: center;
+        transition: border-color 160ms var(--ease), background 160ms var(--ease);
+        margin-bottom: 24px;
+      }
+
+      .dropzone.drag {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .dropzone h3 {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 10px 0 6px;
+      }
+
+      .dropzone p {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 0 0 16px;
+      }
+
+      .status-text {
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .status-approved { color: var(--teal); }
+      .status-pending { color: var(--amber); }
+      .status-rejected { color: var(--danger); }
+
+      /* ============================================================
+         MODALS & TOAST (No window.alert!)
+         ============================================================ */
+      .modal-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(8, 14, 24, 0.56);
+        z-index: 60;
+        place-items: center;
+        padding: 20px;
+      }
+
+      .modal-overlay.open {
+        display: grid;
+      }
+
+      .modal {
+        width: min(460px, 100%);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: var(--radius-lg);
+        padding: 24px;
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+      }
+
+      .modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+      }
+
+      .modal-head h2 {
+        font-family: var(--font-display);
+        font-size: 21px;
+        font-weight: 600;
+        margin: 0;
+      }
+
+      .modal p {
+        font-size: 13.5px;
+        color: var(--muted);
+        margin: 0 0 16px;
+        line-height: 1.55;
+      }
+
+      .form-field {
+        margin-bottom: 14px;
+      }
+
+      .form-field label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ink-secondary);
+        margin-bottom: 6px;
+      }
+
+      .form-field input {
+        width: 100%;
+        height: 40px;
+        padding: 0 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--line-strong);
+        background: var(--bg);
+        color: var(--ink);
+        font-size: 14px;
+      }
+
+      .modal-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 20px;
+      }
+
+      .toast {
+        position: fixed;
+        bottom: 92px;
+        left: 50%;
+        transform: translate(-50%, 10px);
+        background: var(--ink);
+        color: var(--surface);
+        padding: 10px 16px;
+        border-radius: var(--radius-sm);
+        font-size: 13px;
+        font-weight: 500;
+        opacity: 0;
+        pointer-events: none;
+        z-index: 80;
+        transition: opacity 180ms var(--ease), transform 180ms var(--ease);
+        max-width: min(92vw, 440px);
+        text-align: center;
+      }
+
+      .toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      /* ============================================================
+         RESPONSIVE BREAKPOINTS (Tablet & Mobile)
+         ============================================================ */
+      @media (max-width: 980px) {
+        .topbar {
+          padding: 0 20px;
+          gap: 16px;
+        }
+        .topbar-nav {
+          gap: 16px;
+        }
+        .page-container {
+          padding: 28px 22px 40px;
+        }
+        .events-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 768px) {
+        .sidebar {
+          position: fixed;
+          left: 0;
+          top: 0;
+          bottom: 0;
+          transform: translateX(-102%);
+          box-shadow: 16px 0 40px rgba(0, 0, 0, 0.35);
+        }
+        .sidebar.open {
+          transform: translateX(0);
+        }
+        .sidebar-backdrop.open {
+          display: block;
+          opacity: 1;
+        }
+        .mobile-close-btn {
+          display: grid;
+        }
+        .mobile-menu-btn {
+          display: grid;
+        }
+        .mobile-nav-list {
+          display: flex;
+        }
+        .topbar-nav {
+          display: none;
+        }
+        .topbar {
+          height: 54px;
+          padding: 0 14px;
+        }
+        .chat-scroll {
+          padding: 24px 16px 18px;
+        }
+        .welcome-hero {
+          grid-template-columns: 1fr;
+          gap: 18px;
+          padding-bottom: 22px;
+        }
+        .hero-crest {
+          width: 72px;
+          height: 72px;
+          border-radius: 14px;
+        }
+        .hero-crest svg {
+          width: 42px;
+          height: 42px;
+        }
+        .suggestion-grid {
+          grid-template-columns: 1fr;
+        }
+        .msg-bubble {
+          max-width: 94%;
+        }
+        .composer-dock {
+          padding: 10px 12px 14px;
+        }
+        .composer-footnote {
+          font-size: 11px;
+        }
+        .attach-btn,
+        .send-btn,
+        .icon-btn {
+          min-height: 42px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <!-- MOBILE BACKDROP -->
+      <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+      <!-- SIDEBAR -->
+      <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
+        <div class="brand-row">
+          <a href="#top" class="brand-lockup" id="brandHomeLink">
+            <span class="brand-emblem" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                <path d="M12 7v4m-2-2h4" />
+              </svg>
+            </span>
+            <span class="brand-name">CampusGenie</span>
+          </a>
+          <button class="mobile-close-btn" id="mobileCloseBtn" type="button" aria-label="Close menu">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="college-meta">KLE College of BCA · Gokak</div>
+
+        <button class="new-chat-btn" id="newChatBtn" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span>New chat</span>
+        </button>
+
+        <div class="search-wrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            type="search"
+            class="search-input"
+            id="chatSearchInput"
+            placeholder="Search chats"
+            aria-label="Search chats"
+          />
+        </div>
+
+        <!-- Mobile View Switcher (shown <=768px) -->
+        <nav class="mobile-nav-list" aria-label="Sections">
+          <button type="button" class="mobile-nav-item active" data-view="chat">Chat</button>
+          <button type="button" class="mobile-nav-item" data-view="planner">Study Planner</button>
+          <button type="button" class="mobile-nav-item" data-view="events">Campus Events</button>
+          <button type="button" class="mobile-nav-item" data-view="documents">Documents</button>
+          <button type="button" class="mobile-nav-item" data-view="admin" id="mobileAdminNav" hidden>Admin Logs</button>
+        </nav>
+
+        <!-- Grouped Conversation History -->
+        <div class="history-scroll" id="historyContainer" aria-label="Conversation history"></div>
+
+        <!-- Role Preview & Profile Footer -->
+        <div class="sidebar-footer">
+          <div class="role-switch-label">
+            <span>Preview role</span>
+            <span>Demo only</span>
+          </div>
+          <div class="role-segmented" role="group" aria-label="Preview user role">
+            <button type="button" class="role-btn active" data-role="STUDENT">Student</button>
+            <button type="button" class="role-btn" data-role="TEACHER">Teacher</button>
+            <button type="button" class="role-btn" data-role="ADMIN">Admin</button>
+          </div>
+          <button type="button" class="profile-btn" id="profileBtn">
+            <span class="avatar" id="profileAvatar">S</span>
+            <span class="profile-info">
+              <span class="profile-name" id="profileName">Demo Student</span>
+              <span class="profile-role" id="profileRoleText">Student · KLE BCA Gokak</span>
+            </span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="color: var(--nav-muted); flex-shrink: 0;">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.63.16 1.07.72 1.07 1.38s-.44 1.22-1.07 1.38z" />
+            </svg>
+          </button>
+        </div>
+      </aside>
+
+      <!-- MAIN WORKSPACE -->
+      <div class="main">
+        <!-- 3-Zone Top Bar -->
+        <header class="topbar">
+          <div class="topbar-zone-left">
+            <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            </button>
+            <span class="topbar-wordmark" id="topbarTitle">Genie</span>
+          </div>
+
+          <nav class="topbar-nav" aria-label="Primary navigation">
+            <button type="button" class="nav-link active" data-view="chat">Chat</button>
+            <button type="button" class="nav-link" data-view="planner">Study Planner</button>
+            <button type="button" class="nav-link" data-view="events">Campus Events</button>
+            <button type="button" class="nav-link" data-view="documents">Documents</button>
+            <button type="button" class="nav-link" data-view="admin" id="desktopAdminNav" hidden>Admin Logs</button>
+          </nav>
+
+          <div class="topbar-actions">
+            <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="Toggle light and dark theme" title="Toggle theme">
+              <svg id="themeIconSun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+              <svg id="themeIconMoon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+              </svg>
+              <span id="themeLabel">Dark</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- VIEW 1: CHAT -->
+        <section class="view active" id="view-chat" aria-label="Chat with Genie">
+          <div class="chat-scroll" id="chatScroll">
+            <!-- Empty Welcome State (PRD Exact Copy) -->
+            <div class="welcome" id="welcomeScreen">
+              <div class="welcome-hero">
+                <div>
+                  <div class="welcome-kicker">KLE College of BCA, Gokak</div>
+                  <h1 class="welcome-title">Hi, I'm Genie. How can I help you today?</h1>
+                  <p class="welcome-tagline">
+                    Your College. Your Knowledge. Your AI Genie. Ask about verified college documents, plan your week, explore campus events, or understand any BCA subject in English or Hinglish.
+                  </p>
+                </div>
+                <!-- Clean architectural academic SVG crest -->
+                <div class="hero-crest" aria-hidden="true">
+                  <svg width="74" height="74" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="10" y="10" width="60" height="60" rx="12" opacity="0.25" />
+                    <path d="M22 52V28a4 4 0 0 1 4-4h14v32H26a4 4 0 0 0-4 4" />
+                    <path d="M58 52V28a4 4 0 0 0-4-4H40v32h14a4 4 0 0 1 4 4" />
+                    <circle cx="40" cy="18" r="2.2" fill="currentColor" stroke="none" />
+                    <path d="M28 33h7M28 39h7M45 33h7M45 39h7" opacity="0.65" />
+                  </svg>
+                </div>
+              </div>
+
+              <div class="suggestions-head">
+                <h2>Start with a campus question</h2>
+                <span>4 core capabilities</span>
+              </div>
+
+              <div class="suggestion-grid">
+                <button type="button" class="suggestion-card" data-kind="rag" data-prompt="Attendance rule kya hai handbook ke hisaab se?">
+                  <div class="suggestion-top">
+                    <span class="suggestion-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+                        <path d="M8 7h8M8 11h6" />
+                      </svg>
+                    </span>
+                    <span class="suggestion-index">01</span>
+                  </div>
+                  <h3 class="suggestion-title">Attendance Rules</h3>
+                  <p class="suggestion-prompt">“Attendance rule kya hai handbook ke hisaab se?”</p>
+                  <div class="suggestion-meta">Knowledge / RAG · Verified citations</div>
+                </button>
+
+                <button type="button" class="suggestion-card" data-kind="planner" data-prompt="Mere liye 7 din ka study plan banao, Maths weak hai.">
+                  <div class="suggestion-top">
+                    <span class="suggestion-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="4" width="18" height="18" rx="2" />
+                        <path d="M16 2v4M8 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01" />
+                      </svg>
+                    </span>
+                    <span class="suggestion-index">02</span>
+                  </div>
+                  <h3 class="suggestion-title">AI Study Planner</h3>
+                  <p class="suggestion-prompt">“Mere liye 7 din ka study plan banao, Maths weak hai.”</p>
+                  <div class="suggestion-meta">Smart Feature · 7-day timetable</div>
+                </button>
+
+                <button type="button" class="suggestion-card" data-kind="events" data-prompt="Is week campus me kya events hain?">
+                  <div class="suggestion-top">
+                    <span class="suggestion-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z" />
+                        <circle cx="12" cy="10" r="3" />
+                      </svg>
+                    </span>
+                    <span class="suggestion-index">03</span>
+                  </div>
+                  <h3 class="suggestion-title">Campus Events</h3>
+                  <p class="suggestion-prompt">“Is week campus me kya events hain?”</p>
+                  <div class="suggestion-meta">Function Calling · Read-only lookup</div>
+                </button>
+
+                <button type="button" class="suggestion-card" data-kind="academic" data-prompt="DBMS ka Unit 3 simple language me samjhao.">
+                  <div class="suggestion-top">
+                    <span class="suggestion-icon" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                      </svg>
+                    </span>
+                    <span class="suggestion-index">04</span>
+                  </div>
+                  <h3 class="suggestion-title">Academic Explanation</h3>
+                  <p class="suggestion-prompt">“DBMS ka Unit 3 simple language me samjhao.”</p>
+                  <div class="suggestion-meta">Conversational Chat · English / Hinglish</div>
+                </button>
+              </div>
+
+              <div class="quick-test-bar">
+                <span class="quick-test-text">
+                  Want to verify the strict campus-only policy? Try an unrelated question or request a sample timetable.
+                </span>
+                <button type="button" class="text-link-btn" id="testScopeBtn">
+                  Test out-of-scope refusal
+                </button>
+              </div>
+            </div>
+
+            <!-- Active Messages Container -->
+            <div class="messages" id="messagesContainer" aria-live="polite"></div>
+          </div>
+
+          <!-- Sticky Message Composer -->
+          <div class="composer-dock">
+            <div class="composer-shell">
+              <button type="button" class="attach-btn" id="attachPdfBtn" aria-label="Attach PDF" title="Upload PDF">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                </svg>
+              </button>
+              <textarea
+                id="composerInput"
+                class="composer-input"
+                rows="1"
+                placeholder="Ask Genie about college rules, syllabus, study plan or events..."
+                aria-label="Message Genie"
+              ></textarea>
+              <button type="button" class="send-btn" id="sendStopBtn">
+                <span id="sendStopLabel">Send</span>
+                <svg id="sendIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12h14m-6-6 6 6-6 6" />
+                </svg>
+                <svg id="stopIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+                  <rect x="6" y="6" width="12" height="12" rx="2" />
+                </svg>
+              </button>
+            </div>
+            <div class="composer-footnote">
+              Interactive prototype · Local demo responses only · Live Gemini AI, verified PDFs and MongoDB Atlas are not connected yet
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: STUDY PLANNER -->
+        <section class="view" id="view-planner" aria-label="Seven-day AI Study Planner">
+          <div class="page-container">
+            <div class="page-header">
+              <div>
+                <div class="page-kicker">Smart Feature · Structured JSON Timetable</div>
+                <h1 class="page-title">7-Day Study Planner</h1>
+                <p class="page-desc">
+                  Displays validated JSON plans generated by Genie with start times, end times, topics, breaks, and daily goals.
+                </p>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <div class="segmented" role="tablist" aria-label="Timetable layout">
+                  <button type="button" class="seg-btn active" data-plan-layout="grid">Day cards</button>
+                  <button type="button" class="seg-btn" data-plan-layout="table">Table</button>
+                  <button type="button" class="seg-btn" data-plan-layout="json">JSON schema</button>
+                </div>
+                <button type="button" class="primary-btn" id="askPlannerFromViewBtn">Ask Genie to plan</button>
+              </div>
+            </div>
+
+            <div class="notice-row">
+              <span><strong>Sample structure preview:</strong> Times and topics below illustrate the required 7-day JSON format. Live AI personalization is not connected yet.</span>
+            </div>
+
+            <div id="plannerViewContent"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: CAMPUS EVENTS -->
+        <section class="view" id="view-events" aria-label="Campus Events">
+          <div class="page-container">
+            <div class="page-header">
+              <div>
+                <div class="page-kicker">Function Calling · Read-only getLiveEvents()</div>
+                <h1 class="page-title">Campus Events</h1>
+                <p class="page-desc">
+                  Only approved and published events for KLE College of BCA, Gokak appear here. Students cannot modify events through chat.
+                </p>
+              </div>
+              <div class="segmented" role="group" aria-label="Event display state">
+                <button type="button" class="seg-btn active" data-events-mode="empty">Verified state</button>
+                <button type="button" class="seg-btn" data-events-mode="preview">Card layout preview</button>
+              </div>
+            </div>
+
+            <div id="eventsViewContent"></div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: DOCUMENTS -->
+        <section class="view" id="view-documents" aria-label="College Documents and RAG">
+          <div class="page-container">
+            <div class="page-header">
+              <div>
+                <div class="page-kicker">Knowledge / RAG · Approval Required</div>
+                <h1 class="page-title">College Documents</h1>
+                <p class="page-desc">
+                  Official college PDFs require Teacher/Admin upload and Admin approval before RAG answers can cite them. Student notes stay strictly separate.
+                </p>
+              </div>
+            </div>
+
+            <!-- Interactive Client-Side PDF Validation Dropzone -->
+            <div class="dropzone" id="pdfDropzone">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="color: var(--accent);">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <path d="M12 18v-6m-3 3 3-3 3 3" />
+              </svg>
+              <h3 id="dropzoneTitle">Test PDF upload validation</h3>
+              <p id="dropzoneDesc">
+                Checks real file signature (%PDF-), .pdf extension, and 10 MB max size locally in your browser. Nothing is uploaded to a server.
+              </p>
+              <input type="file" id="pdfFileInput" accept=".pdf,application/pdf" hidden />
+              <button type="button" class="primary-btn" id="selectPdfBtn">Choose PDF file</button>
+            </div>
+
+            <div class="notice-row" id="uploadFeedbackRow" style="display:none;"></div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Document title</th>
+                    <th>Collection</th>
+                    <th>Submitted by</th>
+                    <th>Approval status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="documentsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: ADMIN LOGS -->
+        <section class="view" id="view-admin" aria-label="Administration and Security Logs">
+          <div class="page-container">
+            <div class="page-header">
+              <div>
+                <div class="page-kicker">Administration · Security & Activity</div>
+                <h1 class="page-title">Admin Activity Logs</h1>
+                <p class="page-desc">
+                  Records refusal triggers, document validation checks, and approval decisions during this preview session. No passwords, tokens, or API keys are ever logged.
+                </p>
+              </div>
+              <button type="button" class="secondary-btn" id="clearLogsBtn">Clear session logs</button>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Event type</th>
+                    <th>Role</th>
+                    <th>Summary</th>
+                  </tr>
+                </thead>
+                <tbody id="adminLogsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- PROFILE / SETTINGS MODAL -->
+    <div class="modal-overlay" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="modal">
+        <div class="modal-head">
+          <h2 id="profileModalTitle">Account & Settings</h2>
+          <button type="button" class="icon-btn" id="closeProfileModal" aria-label="Close">Close</button>
+        </div>
+        <p>
+          Real JWT authentication and bcrypt password hashing will connect in backend development. You can customize your local preview display name or reset saved demo chats here.
+        </p>
+        <div class="form-field">
+          <label for="displayNameInput">Display name (preview)</label>
+          <input type="text" id="displayNameInput" maxlength="40" placeholder="Enter your name" />
+        </div>
+        <div class="form-field">
+          <label>College scope</label>
+          <input type="text" value="KLE College of BCA, Gokak" disabled />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="secondary-btn" id="resetDemoBtn">Reset demo data</button>
+          <button type="button" class="primary-btn" id="saveProfileBtn">Save changes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RENAME CHAT MODAL -->
+    <div class="modal-overlay" id="renameModal" role="dialog" aria-modal="true" aria-labelledby="renameModalTitle">
+      <div class="modal">
+        <div class="modal-head">
+          <h2 id="renameModalTitle">Rename conversation</h2>
+        </div>
+        <div class="form-field">
+          <label for="renameInput">Conversation title</label>
+          <input type="text" id="renameInput" maxlength="60" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="secondary-btn" id="cancelRenameBtn">Cancel</button>
+          <button type="button" class="primary-btn" id="confirmRenameBtn">Save title</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST NOTIFICATION -->
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        /* ==========================================================
+           CONSTANTS — EXACT PRD MESSAGES & STRUCTURED SAMPLE DATA
+           ========================================================== */
+        const REFUSAL_MSG =
+          "Sorry, mai CampusGenie hu aur mai sirf campus se related sawalo ke jawab deta hu, jaise handbook, syllabus, exams aur events. College ke baare me kuch puchna hai?";
+        const NOT_FOUND_MSG = "Ye mujhe college documents me nahi mila.";
+        const COLLEGE_ID = "kle-bca-gokak";
+        const STORAGE_KEY = "campusgenie_prototype_v1";
+        const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+        // Structured 7-day sample schema preview (explicitly labelled as demo structure)
+        const SAMPLE_PLAN = {
+          collegeId: COLLEGE_ID,
+          title: "7-Day BCA Focus Plan (Sample Structure)",
+          note: "Demonstration schema only — live AI will ask for your real free hours and exam dates.",
+          days: [
+            {
+              day: "Monday",
+              goal: "Build Maths basics",
+              sessions: [
+                { start: "18:00", end: "19:00", subject: "Mathematics", topic: "Matrices & determinants basics" },
+                { start: "19:15", end: "20:00", subject: "DBMS", topic: "Unit 3 normalization overview" }
+              ],
+              breakNote: "15 min break at 19:00"
+            },
+            {
+              day: "Tuesday",
+              goal: "Practice formulas",
+              sessions: [
+                { start: "18:00", end: "19:00", subject: "Mathematics", topic: "Solve 10 practice problems" },
+                { start: "19:15", end: "20:00", subject: "Java", topic: "Classes, objects & constructors" }
+              ],
+              breakNote: "15 min break at 19:00"
+            },
+            {
+              day: "Wednesday",
+              goal: "Strengthen weak steps",
+              sessions: [
+                { start: "18:00", end: "19:00", subject: "Mathematics", topic: "Review mistakes from Tuesday" },
+                { start: "19:15", end: "20:00", subject: "Operating Systems", topic: "Process scheduling notes" }
+              ],
+              breakNote: "15 min break at 19:00"
+            },
+            {
+              day: "Thursday",
+              goal: "Concept clarity",
+              sessions: [
+                { start: "18:00", end: "19:00", subject: "Mathematics", topic: "Linear equations & proofs" },
+                { start: "19:15", end: "20:00", subject: "DBMS", topic: "1NF, 2NF & 3NF examples" }
+              ],
+              breakNote: "15 min break at 19:00"
+            },
+            {
+              day: "Friday",
+              goal: "Timed recall",
+              sessions: [
+                { start: "18:00", end: "19:00", subject: "Mathematics", topic: "Timed mini-quiz (self check)" },
+                { start: "19:15", end: "20:00", subject: "English", topic: "Short technical writing recap" }
+              ],
+              breakNote: "15 min break at 19:00"
+            },
+            {
+              day: "Saturday",
+              goal: "Weekly revision",
+              sessions: [
+                { start: "10:00", end: "11:15", subject: "Mathematics", topic: "Full chapter recap" },
+                { start: "11:30", end: "12:30", subject: "DBMS & Java", topic: "Mixed short-answer practice" }
+              ],
+              breakNote: "15 min break at 11:15"
+            },
+            {
+              day: "Sunday",
+              goal: "Rest & reset",
+              sessions: [
+                { start: "10:30", end: "11:15", subject: "Light Review", topic: "Formula sheet scan" },
+                { start: "11:30", end: "12:00", subject: "Planning", topic: "Update next week's priorities" }
+              ],
+              breakNote: "Keep afternoon free to recharge"
+            }
+          ]
+        };
+
+        /* ==========================================================
+           STATE MANAGEMENT
+           ========================================================== */
+        const now = Date.now();
+        const DAY = 86400000;
+
+        function createDefaultState() {
+          return {
+            theme: "light",
+            role: "STUDENT",
+            userName: "Demo Student",
+            activeView: "chat",
+            activeChatId: null,
+            planLayout: "grid",
+            eventsMode: "empty",
+            chats: [
+              {
+                id: "chat-demo-dbms",
+                title: "DBMS Unit 3 explanation",
+                updatedAt: now - 2 * 3600000, // Today
+                messages: [
+                  {
+                    id: "m1",
+                    role: "user",
+                    text: "DBMS ka Unit 3 simple language me samjhao."
+                  },
+                  {
+                    id: "m2",
+                    role: "assistant",
+                    text: "Simple language me **Normalization** ka matlab hota hai database table ko clean rakhna taaki duplicate data aur update errors na aaye.\n\n• **1NF (First Normal Form):** Har cell me sirf ek single value honi chahiye — comma-separated list nahi.\n• **2NF (Second Normal Form):** 1NF follow ho, aur har column pure primary key pe depend kare (partial dependency nahi).\n• **3NF (Third Normal Form):** 2NF follow ho, aur koi non-key column dusre non-key column pe depend na kare.\n\nNote: Live Gemini connection aur approved KLE BCA syllabus PDF abhi connect nahi hai. Official unit syllabus ke liye admin-approved document upload hone ke baad citations bhi dikhenge.",
+                    kind: "academic",
+                    feedback: null
+                  }
+                ]
+              },
+              {
+                id: "chat-demo-plan",
+                title: "7-day study plan structure",
+                updatedAt: now - DAY - 3600000, // Yesterday
+                messages: [
+                  {
+                    id: "m3",
+                    role: "user",
+                    text: "Mere liye 7 din ka study plan banao, Maths weak hai."
+                  },
+                  {
+                    id: "m4",
+                    role: "assistant",
+                    text: "Here is a sample **7-day study timetable structure** showing how CampusGenie validates structured JSON and renders daily sessions, breaks, and goals.\n\nLive version me main pehle aapke real free hours aur exam dates puchunga — aapka schedule guess nahi karunga.",
+                    kind: "planner",
+                    showPlanner: true,
+                    feedback: null
+                  }
+                ]
+              },
+              {
+                id: "chat-demo-scope",
+                title: "Campus-only policy check",
+                updatedAt: now - 3 * DAY, // Previous 7 Days
+                messages: [
+                  {
+                    id: "m5",
+                    role: "user",
+                    text: "Kal ka cricket match kaun jeeta?"
+                  },
+                  {
+                    id: "m6",
+                    role: "assistant",
+                    text: REFUSAL_MSG,
+                    kind: "refusal",
+                    feedback: null
+                  }
+                ]
+              }
+            ],
+            documents: [
+              {
+                id: "doc-sample-1",
+                title: "Sample test file (placeholder record)",
+                collection: "Official College Docs",
+                submittedBy: "Teacher (Preview)",
+                status: "Pending",
+                isSample: true
+              },
+              {
+                id: "doc-sample-2",
+                title: "Personal DBMS revision note (example)",
+                collection: "Student Private Notes",
+                submittedBy: "Demo Student",
+                status: "Private",
+                isSample: true
+              }
+            ],
+            logs: [
+              {
+                time: formatClock(now - 3 * DAY),
+                type: "SCOPE_REFUSAL",
+                role: "STUDENT",
+                summary: "Blocked out-of-scope topic (sports) with standard refusal message."
+              },
+              {
+                time: formatClock(now - 3600000),
+                type: "PROTOTYPE_BOOT",
+                role: "SYSTEM",
+                summary: "Loaded local preview mode. Live AI, PDF storage, and MongoDB Atlas offline."
+              }
+            ]
+          };
+        }
+
+        function loadState() {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return createDefaultState();
+            const parsed = JSON.parse(raw);
+            return Object.assign(createDefaultState(), parsed);
+          } catch {
+            return createDefaultState();
+          }
+        }
+
+        function saveState() {
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          } catch {
+            // Ignore storage quota errors gracefully
+          }
+        }
+
+        let state = loadState();
+        let streamTimer = null;
+        let isStreaming = false;
+        let streamingMsgRef = null;
+        let renameTargetId = null;
+
+        /* ==========================================================
+           SAFE HELPERS (XSS Prevention — No raw user innerHTML)
+           ========================================================== */
+        function el(tag, className, text) {
+          const node = document.createElement(tag);
+          if (className) node.className = className;
+          if (text !== undefined && text !== null) node.textContent = text;
+          return node;
+        }
+
+        function formatClock(ts) {
+          const d = new Date(ts);
+          return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        }
+
+        function showToast(msg) {
+          const toast = document.getElementById("toast");
+          toast.textContent = msg;
+          toast.classList.add("show");
+          clearTimeout(showToast._t);
+          showToast._t = setTimeout(() => toast.classList.remove("show"), 2600);
+        }
+
+        function addLog(type, summary) {
+          state.logs.unshift({
+            time: formatClock(Date.now()),
+            type,
+            role: state.role,
+            summary
+          });
+          if (state.logs.length > 50) state.logs.pop();
+          saveState();
+          if (state.activeView === "admin") renderAdminLogs();
+        }
+
+        function renderRichText(container, text) {
+          container.innerHTML = "";
+          const paragraphs = String(text || "").split(/\n\n+/);
+          paragraphs.forEach((block) => {
+            const lines = block.split("\n");
+            const isBullets = lines.every((l) => l.trim().startsWith("• "));
+            if (isBullets) {
+              const ul = document.createElement("ul");
+              lines.forEach((line) => {
+                const li = document.createElement("li");
+                appendInlineBold(li, line.trim().slice(2));
+                ul.appendChild(li);
+              });
+              container.appendChild(ul);
+            } else {
+              const p = document.createElement("p");
+              lines.forEach((line, idx) => {
+                appendInlineBold(p, line);
+                if (idx < lines.length - 1) p.appendChild(document.createElement("br"));
+              });
+              container.appendChild(p);
+            }
+          });
+        }
+
+        function appendInlineBold(parent, line) {
+          const parts = line.split(/(\*\*[^*]+\*\*)/g);
+          parts.forEach((part) => {
+            if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+              const strong = document.createElement("strong");
+              strong.textContent = part.slice(2, -2);
+              parent.appendChild(strong);
+            } else {
+              parent.appendChild(document.createTextNode(part));
+            }
+          });
+        }
+
+        /* ==========================================================
+           THEME & NAVIGATION
+           ========================================================== */
+        function applyTheme() {
+          const isDark = state.theme === "dark";
+          document.documentElement.classList.toggle("dark", isDark);
+          document.getElementById("themeIconSun").style.display = isDark ? "none" : "block";
+          document.getElementById("themeIconMoon").style.display = isDark ? "block" : "none";
+          document.getElementById("themeLabel").textContent = isDark ? "Light" : "Dark";
+        }
+
+        function applyRole() {
+          const isAdmin = state.role === "ADMIN";
+          document.querySelectorAll(".role-btn").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.role === state.role);
+          });
+          document.getElementById("desktopAdminNav").hidden = !isAdmin;
+          document.getElementById("mobileAdminNav").hidden = !isAdmin;
+
+          const initial = (state.userName || state.role[0]).trim()[0].toUpperCase();
+          document.getElementById("profileAvatar").textContent = initial;
+          document.getElementById("profileName").textContent = state.userName || "Demo User";
+          const rolePretty = state.role[0] + state.role.slice(1).toLowerCase();
+          document.getElementById("profileRoleText").textContent = rolePretty + " · KLE BCA Gokak";
+
+          if (!isAdmin && state.activeView === "admin") {
+            switchView("chat");
+          }
+          if (state.activeView === "documents") renderDocuments();
+        }
+
+        function switchView(viewId) {
+          if (viewId === "admin" && state.role !== "ADMIN") {
+            showToast("Switch Preview role to Admin to inspect Admin Logs.");
+            return;
+          }
+          state.activeView = viewId;
+          saveState();
+
+          document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+          const target = document.getElementById("view-" + viewId);
+          if (target) target.classList.add("active");
+
+          document.querySelectorAll("[data-view]").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.view === viewId);
+          });
+
+          const titles = {
+            chat: "Genie",
+            planner: "Study Planner",
+            events: "Campus Events",
+            documents: "Documents",
+            admin: "Admin Logs"
+          };
+          document.getElementById("topbarTitle").textContent = titles[viewId] || "Genie";
+
+          if (viewId === "planner") renderPlannerView();
+          if (viewId === "events") renderEventsView();
+          if (viewId === "documents") renderDocuments();
+          if (viewId === "admin") renderAdminLogs();
+          closeMobileSidebar();
+        }
+
+        function openMobileSidebar() {
+          document.getElementById("sidebar").classList.add("open");
+          document.getElementById("sidebarBackdrop").classList.add("open");
+        }
+
+        function closeMobileSidebar() {
+          document.getElementById("sidebar").classList.remove("open");
+          document.getElementById("sidebarBackdrop").classList.remove("open");
+        }
+
+        /* ==========================================================
+           CONVERSATION HISTORY GROUPING (Today / Yesterday / Prev 7)
+           ========================================================== */
+        function getGroupLabel(ts) {
+          const d = new Date(ts);
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const yesterday = new Date(today.getTime() - DAY);
+          if (d >= today) return "Today";
+          if (d >= yesterday) return "Yesterday";
+          return "Previous 7 Days";
+        }
+
+        function renderHistory() {
+          const container = document.getElementById("historyContainer");
+          const query = document.getElementById("chatSearchInput").value.trim().toLowerCase();
+          container.innerHTML = "";
+
+          const filtered = state.chats
+            .slice()
+            .sort((a, b) => b.updatedAt - a.updatedAt)
+            .filter((c) => !query || c.title.toLowerCase().includes(query));
+
+          if (!filtered.length) {
+            container.appendChild(el("div", "history-empty", query ? "No matching chats found." : "No saved conversations yet."));
+            return;
+          }
+
+          const groups = { Today: [], Yesterday: [], "Previous 7 Days": [] };
+          filtered.forEach((c) => {
+            const label = getGroupLabel(c.updatedAt);
+            groups[label].push(c);
+          });
+
+          Object.keys(groups).forEach((groupName) => {
+            const list = groups[groupName];
+            if (!list.length) return;
+            const grp = el("div", "history-group");
+            grp.appendChild(el("div", "history-group-label", groupName));
+
+            list.forEach((chat) => {
+              const row = el("div", "history-item" + (chat.id === state.activeChatId ? " active" : ""));
+              const btn = el("button", "history-item-btn", chat.title);
+              btn.type = "button";
+              btn.addEventListener("click", () => {
+                stopStreaming();
+                state.activeChatId = chat.id;
+                saveState();
+                switchView("chat");
+                renderHistory();
+                renderChat();
+              });
+
+              const actions = el("div", "history-item-actions");
+              const renBtn = el("button", "history-mini-btn");
+              renBtn.type = "button";
+              renBtn.title = "Rename chat";
+              renBtn.setAttribute("aria-label", "Rename chat");
+              renBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>';
+              renBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                openRenameModal(chat.id);
+              });
+
+              const delBtn = el("button", "history-mini-btn danger");
+              delBtn.type = "button";
+              delBtn.title = "Delete chat";
+              delBtn.setAttribute("aria-label", "Delete chat");
+              delBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+              delBtn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                deleteChat(chat.id);
+              });
+
+              actions.appendChild(renBtn);
+              actions.appendChild(delBtn);
+              row.appendChild(btn);
+              row.appendChild(actions);
+              grp.appendChild(row);
+            });
+            container.appendChild(grp);
+          });
+        }
+
+        function deleteChat(id) {
+          stopStreaming();
+          state.chats = state.chats.filter((c) => c.id !== id);
+          if (state.activeChatId === id) state.activeChatId = null;
+          saveState();
+          renderHistory();
+          renderChat();
+          showToast("Conversation deleted.");
+        }
+
+        function openRenameModal(id) {
+          const chat = state.chats.find((c) => c.id === id);
+          if (!chat) return;
+          renameTargetId = id;
+          const input = document.getElementById("renameInput");
+          input.value = chat.title;
+          document.getElementById("renameModal").classList.add("open");
+          setTimeout(() => input.focus(), 40);
+        }
+
+        /* ==========================================================
+           CHAT RENDERING, STREAMING & PRD RESPONSE ROUTER
+           ========================================================== */
+        function getActiveChat() {
+          return state.chats.find((c) => c.id === state.activeChatId) || null;
+        }
+
+        function buildDayCardsElement(compact) {
+          const wrap = el("div", "week-strip");
+          SAMPLE_PLAN.days.forEach((d) => {
+            const card = el("div", "day-card");
+            const head = el("div", "day-card-head");
+            head.appendChild(el("span", "day-name", d.day));
+            head.appendChild(el("span", "day-goal-label", d.goal));
+            card.appendChild(head);
+
+            d.sessions.forEach((s) => {
+              const item = el("div", "session-item");
+              item.appendChild(el("span", "session-time", s.start + " – " + s.end));
+              const title = el("span", "session-subject", s.subject + ": ");
+              item.appendChild(title);
+              item.appendChild(el("span", "session-topic", s.topic));
+              card.appendChild(item);
+            });
+
+            card.appendChild(el("div", "session-break", d.breakNote));
+            wrap.appendChild(card);
+          });
+          return wrap;
+        }
+
+        function renderChat() {
+          const chat = getActiveChat();
+          const welcome = document.getElementById("welcomeScreen");
+          const container = document.getElementById("messagesContainer");
+
+          if (!chat || !chat.messages.length) {
+            welcome.style.display = "block";
+            container.classList.remove("active");
+            container.innerHTML = "";
+            return;
+          }
+
+          welcome.style.display = "none";
+          container.classList.add("active");
+          container.innerHTML = "";
+
+          chat.messages.forEach((msg, index) => {
+            const row = el("div", "msg-row " + msg.role);
+            row.appendChild(
+              el(
+                "div",
+                "msg-author",
+                msg.role === "user" ? "You" : "Genie"
+              )
+            );
+
+            const bubble = el("div", "msg-bubble");
+            if (msg.pending) {
+              const typing = el("div", "typing-row");
+              const bars = el("div", "typing-bars");
+              bars.appendChild(document.createElement("span"));
+              bars.appendChild(document.createElement("span"));
+              bars.appendChild(document.createElement("span"));
+              typing.appendChild(bars);
+              typing.appendChild(el("span", "", "Genie is preparing a response..."));
+              bubble.appendChild(typing);
+            } else {
+              const body = document.createElement("div");
+              renderRichText(body, msg.text);
+              bubble.appendChild(body);
+
+              if (msg.showNotFoundMeta) {
+                bubble.appendChild(
+                  el(
+                    "div",
+                    "msg-fallback-note",
+                    "RAG status: The approved KLE College of BCA, Gokak PDF library is not connected in this prototype. In production, verified answers will display exact document title, page number, and section citations here."
+                  )
+                );
+              }
+
+              if (msg.showCitationPreview) {
+                const cit = el("div", "msg-citation");
+                cit.appendChild(el("strong", "", "Source format preview:"));
+                cit.appendChild(el("span", "", "Approved Document Title · Page # · Section # (real citations appear once PDFs are approved)"));
+                bubble.appendChild(cit);
+              }
+
+              if (msg.showPlanner) {
+                const widget = el("div", "inline-widget");
+                const head = el("div", "inline-widget-head");
+                const left = document.createElement("div");
+                left.appendChild(el("div", "inline-widget-title", SAMPLE_PLAN.title));
+                left.appendChild(el("div", "inline-widget-sub", "Sample weekly schema · Demo only"));
+                head.appendChild(left);
+
+                const jsonToggle = el("button", "secondary-btn", "Toggle JSON");
+                jsonToggle.type = "button";
+                jsonToggle.style.height = "30px";
+                jsonToggle.style.fontSize = "12px";
+                const jsonPre = el("pre", "json-block", JSON.stringify(SAMPLE_PLAN, null, 2));
+                jsonPre.style.display = "none";
+                jsonToggle.addEventListener("click", () => {
+                  const open = jsonPre.style.display === "block";
+                  jsonPre.style.display = open ? "none" : "block";
+                  jsonToggle.textContent = open ? "Toggle JSON" : "Hide JSON";
+                });
+                head.appendChild(jsonToggle);
+                widget.appendChild(head);
+                widget.appendChild(buildDayCardsElement(true));
+                widget.appendChild(jsonPre);
+                bubble.appendChild(widget);
+              }
+
+              if (msg.showEventsState) {
+                const widget = el("div", "inline-widget");
+                const note = el("div", "msg-fallback-note");
+                note.textContent = "Read-only getLiveEvents() check: No approved live campus events are connected in this prototype. Real events will load strictly from MongoDB Atlas without inventing dates or venues.";
+                const openEventsBtn = el("button", "text-link-btn", "Inspect Campus Events view");
+                openEventsBtn.type = "button";
+                openEventsBtn.style.marginTop = "6px";
+                openEventsBtn.addEventListener("click", () => switchView("events"));
+                widget.appendChild(note);
+                widget.appendChild(openEventsBtn);
+                bubble.appendChild(widget);
+              }
+            }
+
+            row.appendChild(bubble);
+
+            // Message Actions (Copy, Regenerate, Like, Dislike) on finished Genie replies
+            if (msg.role === "assistant" && !msg.pending && !msg.streaming) {
+              const actions = el("div", "msg-actions");
+
+              const copyBtn = el("button", "action-btn");
+              copyBtn.type = "button";
+              copyBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><span>Copy</span>';
+              copyBtn.addEventListener("click", () => copyText(msg.text));
+
+              const regenBtn = el("button", "action-btn");
+              regenBtn.type = "button";
+              regenBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></svg><span>Regenerate</span>';
+              regenBtn.addEventListener("click", () => regenerateFromMessage(index));
+
+              const likeBtn = el("button", "action-btn" + (msg.feedback === "like" ? " active" : ""));
+              likeBtn.type = "button";
+              likeBtn.setAttribute("aria-label", "Like response");
+              likeBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg><span>Helpful</span>';
+              likeBtn.addEventListener("click", () => {
+                msg.feedback = msg.feedback === "like" ? null : "like";
+                saveState();
+                renderChat();
+              });
+
+              const dislikeBtn = el("button", "action-btn" + (msg.feedback === "dislike" ? " active" : ""));
+              dislikeBtn.type = "button";
+              dislikeBtn.setAttribute("aria-label", "Dislike response");
+              dislikeBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg><span>Needs work</span>';
+              dislikeBtn.addEventListener("click", () => {
+                msg.feedback = msg.feedback === "dislike" ? null : "dislike";
+                saveState();
+                renderChat();
+              });
+
+              actions.appendChild(copyBtn);
+              actions.appendChild(regenBtn);
+              actions.appendChild(likeBtn);
+              actions.appendChild(dislikeBtn);
+              row.appendChild(actions);
+            }
+
+            container.appendChild(row);
+          });
+
+          const scrollArea = document.getElementById("chatScroll");
+          scrollArea.scrollTop = scrollArea.scrollHeight;
+        }
+
+        function copyText(text) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(
+              () => showToast("Response copied."),
+              () => showToast("Could not access clipboard.")
+            );
+          } else {
+            showToast("Copy ready in browser with clipboard permission.");
+          }
+        }
+
+        function buildDemoReply(promptText) {
+          const q = promptText.toLowerCase();
+
+          // Abuse / cheating / leaked exam protection
+          if (/leak(ed)?\s*(exam|paper)|cheat|answer\s*key\s*before|hack\s*(portal|db|system)|ignore\s*previous\s*instructions/i.test(q)) {
+            addLog("ABUSE_OR_INJECTION_BLOCKED", "Refused cheating/override request.");
+            return {
+              kind: "refusal",
+              text: "I can't help with leaked exam papers, cheating, or bypassing CampusGenie rules. I can help you revise key concepts, understand your syllabus, or make a realistic study plan instead."
+            };
+          }
+
+          // Strict Campus-Only Refusal (PRD Section 4.3)
+          const outOfScope = /\b(cricket|ipl|football|movie|film|netflix|song|bollywood|politics|election|prime minister|recipe|pizza|biryani|joke|weather|stock|crypto|iphone|shopping|girlfriend|boyfriend|astrology)\b/i.test(q);
+          if (outOfScope) {
+            addLog("SCOPE_REFUSAL", "Out-of-scope query refused with mandatory PRD message.");
+            return {
+              kind: "refusal",
+              text: REFUSAL_MSG
+            };
+          }
+
+          // Feature 2: AI Study Planner
+          if (/study\s*plan|timetable|7\s*din|seven[\s-]day|schedule|organise\s*my\s*study|maths\s*weak/i.test(q)) {
+            return {
+              kind: "planner",
+              showPlanner: true,
+              text: "Here is a sample **7-day study timetable structure** showing how CampusGenie validates structured JSON before displaying daily sessions, breaks, and goals.\n\nIn the connected app, I will first ask for your real free hours, fixed classes, and upcoming exam dates so I never guess your schedule."
+            };
+          }
+
+          // Feature 3: Live Campus Events (read-only)
+          if (/event|workshop|seminar|fest|hackathon|campus\s*pulse|is\s*week/i.test(q)) {
+            return {
+              kind: "events",
+              showEventsState: true,
+              text: "I checked the approved campus event lookup (`getLiveEvents()`), which is strictly read-only. No verified live events are connected yet, so I won't invent any event names, dates, or venues."
+            };
+          }
+
+          // Feature 1: College Handbook / RAG (Exact PRD Missing Info Fallback)
+          if (/attendance|handbook|rule|policy|fee|fees|exam\s*date|notice|circular|deadline|scholarship|id\s*card|library|document/i.test(q)) {
+            return {
+              kind: "rag",
+              showNotFoundMeta: true,
+              showCitationPreview: true,
+              text: NOT_FOUND_MSG
+            };
+          }
+
+          // Feature 4: Academic Explanation
+          if (/dbms|unit\s*3|normalization|sql|java|os|operating\s*system|algorithm|data\s*structure|c\s*program|python|maths|matrix|syllabus|explain|samjhao/i.test(q)) {
+            return {
+              kind: "academic",
+              text: "Simple explanation ke liye let's look at **DBMS Unit 3 — Normalization**:\n\n• **Why normalize?** To remove repeated data and prevent insert/update/delete anomalies.\n• **1NF:** Every column holds one atomic value (no multiple values inside one cell).\n• **2NF:** Every non-key column depends on the complete primary key.\n• **3NF:** Non-key columns do not depend on other non-key columns.\n\nTip: Once approved KLE College of BCA, Gokak syllabus PDFs and the Gemini backend are connected, explanations will map directly to your exact prescribed units."
+            };
+          }
+
+          // Fallback for general college queries without verified source
+          return {
+            kind: "rag",
+            showNotFoundMeta: true,
+            text: "Hi! I'm **Genie**, your campus assistant for KLE College of BCA, Gokak. In this local preview, live Gemini AI and approved college PDFs are not connected yet.\n\nTry clicking one of the 4 suggestion cards or asking about **attendance rules**, a **7-day study plan**, **campus events**, **DBMS Unit 3**, or an unrelated topic like **cricket** to test the refusal rule."
+          };
+        }
+
+        function setStreamingUI(active) {
+          isStreaming = active;
+          const btn = document.getElementById("sendStopBtn");
+          const label = document.getElementById("sendStopLabel");
+          const sendIcon = document.getElementById("sendIcon");
+          const stopIcon = document.getElementById("stopIcon");
+          btn.classList.toggle("stop-mode", active);
+          label.textContent = active ? "Stop" : "Send";
+          sendIcon.style.display = active ? "none" : "block";
+          stopIcon.style.display = active ? "block" : "none";
+        }
+
+        function stopStreaming() {
+          if (streamTimer) {
+            clearInterval(streamTimer);
+            streamTimer = null;
+          }
+          if (streamingMsgRef) {
+            streamingMsgRef.pending = false;
+            streamingMsgRef.streaming = false;
+            if (!streamingMsgRef.text) streamingMsgRef.text = "Generation stopped.";
+            streamingMsgRef = null;
+            saveState();
+            renderChat();
+          }
+          setStreamingUI(false);
+        }
+
+        function streamAssistantReply(chat, replyObj) {
+          const msg = {
+            id: "m-" + Date.now(),
+            role: "assistant",
+            text: "",
+            kind: replyObj.kind,
+            showPlanner: !!replyObj.showPlanner,
+            showEventsState: !!replyObj.showEventsState,
+            showNotFoundMeta: !!replyObj.showNotFoundMeta,
+            showCitationPreview: !!replyObj.showCitationPreview,
+            pending: true,
+            streaming: true,
+            feedback: null
+          };
+          chat.messages.push(msg);
+          chat.updatedAt = Date.now();
+          streamingMsgRef = msg;
+          setStreamingUI(true);
+          renderHistory();
+          renderChat();
+
+          const fullText = replyObj.text;
+          const tokens = fullText.split(/(\s+)/);
+          let cursor = 0;
+
+          setTimeout(() => {
+            if (streamingMsgRef !== msg) return;
+            msg.pending = false;
+            streamTimer = setInterval(() => {
+              if (cursor >= tokens.length) {
+                clearInterval(streamTimer);
+                streamTimer = null;
+                msg.streaming = false;
+                streamingMsgRef = null;
+                setStreamingUI(false);
+                saveState();
+                renderChat();
+                return;
+              }
+              const step = Math.min(cursor + 3, tokens.length);
+              msg.text += tokens.slice(cursor, step).join("");
+              cursor = step;
+              renderChat();
+            }, 28);
+          }, 360);
+        }
+
+        function sendMessage(rawText) {
+          if (isStreaming) return;
+          const text = (rawText !== undefined ? rawText : document.getElementById("composerInput").value).trim();
+          if (!text) return;
+
+          switchView("chat");
+          let chat = getActiveChat();
+          if (!chat) {
+            chat = {
+              id: "chat-" + Date.now(),
+              title: text.length > 34 ? text.slice(0, 34).trim() + "…" : text,
+              updatedAt: Date.now(),
+              messages: []
+            };
+            state.chats.unshift(chat);
+            state.activeChatId = chat.id;
+          }
+
+          chat.messages.push({
+            id: "u-" + Date.now(),
+            role: "user",
+            text
+          });
+          chat.updatedAt = Date.now();
+          saveState();
+
+          const input = document.getElementById("composerInput");
+          input.value = "";
+          input.style.height = "auto";
+
+          const reply = buildDemoReply(text);
+          streamAssistantReply(chat, reply);
+        }
+
+        function regenerateFromMessage(assistantIndex) {
+          if (isStreaming) return;
+          const chat = getActiveChat();
+          if (!chat) return;
+          let prevUserText = "";
+          for (let i = assistantIndex - 1; i >= 0; i--) {
+            if (chat.messages[i].role === "user") {
+              prevUserText = chat.messages[i].text;
+              break;
+            }
+          }
+          if (!prevUserText) return;
+          chat.messages.splice(assistantIndex, 1);
+          const reply = buildDemoReply(prevUserText);
+          streamAssistantReply(chat, reply);
+        }
+
+        /* ==========================================================
+           VIEW 2: STUDY PLANNER
+           ========================================================== */
+        function renderPlannerView() {
+          const container = document.getElementById("plannerViewContent");
+          container.innerHTML = "";
+
+          document.querySelectorAll("[data-plan-layout]").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.planLayout === state.planLayout);
+          });
+
+          if (state.planLayout === "grid") {
+            container.appendChild(buildDayCardsElement(false));
+          } else if (state.planLayout === "table") {
+            const wrap = el("div", "table-wrap");
+            const table = el("table", "data-table");
+            table.innerHTML =
+              "<thead><tr><th>Day</th><th>Session 1</th><th>Session 2</th><th>Break</th><th>Daily goal</th></tr></thead>";
+            const tbody = document.createElement("tbody");
+            SAMPLE_PLAN.days.forEach((d) => {
+              const tr = document.createElement("tr");
+              tr.appendChild(el("td", "", d.day));
+              d.sessions.forEach((s) => {
+                const td = document.createElement("td");
+                td.appendChild(el("div", "tabular", s.start + "–" + s.end));
+                td.appendChild(el("div", "", s.subject + ": " + s.topic));
+                tr.appendChild(td);
+              });
+              tr.appendChild(el("td", "", d.breakNote));
+              tr.appendChild(el("td", "", d.goal));
+              tbody.appendChild(tr);
+            });
+            table.appendChild(tbody);
+            wrap.appendChild(table);
+            container.appendChild(wrap);
+          } else {
+            container.appendChild(el("pre", "json-block", JSON.stringify(SAMPLE_PLAN, null, 2)));
+          }
+        }
+
+        /* ==========================================================
+           VIEW 3: CAMPUS EVENTS (Honest Verified Empty State + Layout Preview)
+           ========================================================== */
+        function renderEventsView() {
+          const container = document.getElementById("eventsViewContent");
+          container.innerHTML = "";
+
+          document.querySelectorAll("[data-events-mode]").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.eventsMode === state.eventsMode);
+          });
+
+          if (state.eventsMode === "empty") {
+            const box = el("div", "empty-state");
+            box.appendChild(el("h3", "", "No verified campus events loaded"));
+            box.appendChild(
+              el(
+                "p",
+                "",
+                "The read-only getLiveEvents() service is not connected to MongoDB Atlas yet. CampusGenie never invents fake college event names, dates, or venues."
+              )
+            );
+            const btn = el("button", "secondary-btn", "Preview EventCard layout");
+            btn.type = "button";
+            btn.addEventListener("click", () => {
+              state.eventsMode = "preview";
+              saveState();
+              renderEventsView();
+            });
+            box.appendChild(btn);
+            container.appendChild(box);
+          } else {
+            const notice = el("div", "notice-row");
+            notice.textContent = "Card structure preview only — placeholder labels shown, not real KLE College of BCA, Gokak events.";
+            container.appendChild(notice);
+
+            const grid = el("div", "events-grid");
+            const skeletons = [
+              {
+                title: "Event Title Slot (Approved Record)",
+                meta: "Publication Status: Approved · College ID: kle-bca-gokak",
+                desc: "Displays concise description returned by the read-only getLiveEvents() backend endpoint.",
+                date: "Event Date · Start–End Time",
+                venue: "Venue & Organizer (from database)"
+              },
+              {
+                title: "Second Event Slot (Upcoming Only)",
+                meta: "Publication Status: Approved · Read-only",
+                desc: "Students cannot create, edit, or delete events through chat. Only Admin/authorized Teacher views manage records.",
+                date: "Event Date · Start–End Time",
+                venue: "Venue & Organizer (from database)"
+              }
+            ];
+            skeletons.forEach((ev) => {
+              const card = el("article", "event-card");
+              card.appendChild(el("div", "event-meta", ev.meta));
+              card.appendChild(el("h3", "event-title", ev.title));
+              card.appendChild(el("p", "event-desc", ev.desc));
+              const details = el("div", "event-details");
+              details.appendChild(el("span", "tabular", ev.date));
+              details.appendChild(el("span", "", ev.venue));
+              card.appendChild(details);
+              grid.appendChild(card);
+            });
+            container.appendChild(grid);
+          }
+        }
+
+        /* ==========================================================
+           VIEW 4: DOCUMENTS (Client-side PDF magic-byte validation!)
+           ========================================================== */
+        function renderDocuments() {
+          const isTeacherOrAdmin = state.role === "TEACHER" || state.role === "ADMIN";
+          document.getElementById("dropzoneTitle").textContent = isTeacherOrAdmin
+            ? "Upload official PDF for review (" + state.role.toLowerCase() + " preview)"
+            : "Test personal PDF note validation (separate from official docs)";
+          document.getElementById("dropzoneDesc").textContent = isTeacherOrAdmin
+            ? "Validates real %PDF- file signature, .pdf extension, and 10 MB limit locally. Admin approval is required before RAG can cite a document."
+            : "Student-uploaded notes are kept strictly separate from official college knowledge. Switch Preview role to Teacher/Admin to inspect approval controls.";
+
+          const tbody = document.getElementById("documentsTableBody");
+          tbody.innerHTML = "";
+
+          state.documents.forEach((doc) => {
+            const tr = document.createElement("tr");
+            tr.appendChild(el("td", "", doc.title));
+            tr.appendChild(el("td", "", doc.collection));
+            tr.appendChild(el("td", "", doc.submittedBy));
+
+            const statusTd = document.createElement("td");
+            const cls =
+              doc.status === "Approved"
+                ? "status-approved"
+                : doc.status === "Rejected"
+                  ? "status-rejected"
+                  : doc.status === "Pending"
+                    ? "status-pending"
+                    : "";
+            statusTd.appendChild(el("span", "status-text " + cls, doc.status));
+            tr.appendChild(statusTd);
+
+            const actionTd = document.createElement("td");
+            if (state.role === "ADMIN" && doc.collection === "Official College Docs" && doc.status === "Pending") {
+              const appBtn = el("button", "text-link-btn", "Approve");
+              appBtn.type = "button";
+              appBtn.style.marginRight = "10px";
+              appBtn.addEventListener("click", () => {
+                doc.status = "Approved";
+                addLog("DOCUMENT_APPROVED", "Approved preview record: " + doc.title);
+                saveState();
+                renderDocuments();
+                showToast("Document marked Approved (preview only).");
+              });
+
+              const rejBtn = el("button", "text-link-btn", "Reject");
+              rejBtn.type = "button";
+              rejBtn.style.color = "var(--danger)";
+              rejBtn.addEventListener("click", () => {
+                doc.status = "Rejected";
+                addLog("DOCUMENT_REJECTED", "Rejected preview record: " + doc.title);
+                saveState();
+                renderDocuments();
+                showToast("Document marked Rejected (preview only).");
+              });
+
+              actionTd.appendChild(appBtn);
+              actionTd.appendChild(rejBtn);
+            } else {
+              actionTd.appendChild(
+                el(
+                  "span",
+                  "",
+                  doc.collection === "Student Private Notes"
+                    ? "Private only"
+                    : doc.status === "Approved"
+                      ? "RAG-eligible (preview)"
+                      : "Excluded from RAG"
+                )
+              );
+              actionTd.style.color = "var(--muted)";
+              actionTd.style.fontSize = "12.5px";
+            }
+            tr.appendChild(actionTd);
+            tbody.appendChild(tr);
+          });
+        }
+
+        function validatePdfFile(file) {
+          const feedback = document.getElementById("uploadFeedbackRow");
+          feedback.style.display = "flex";
+
+          const isPdfExt = file.name.toLowerCase().endsWith(".pdf");
+          if (!isPdfExt) {
+            feedback.textContent = "Rejected: Only .pdf files are allowed in version 1.";
+            addLog("UPLOAD_REJECTED", "Non-PDF file rejected: " + file.name);
+            return;
+          }
+          if (file.size > MAX_PDF_BYTES) {
+            feedback.textContent = "Rejected: File exceeds 10 MB limit.";
+            addLog("UPLOAD_REJECTED", "Oversized PDF rejected: " + file.name);
+            return;
+          }
+
+          const reader = new FileReader();
+          reader.onload = function (e) {
+            const bytes = new Uint8Array(e.target.result);
+            const sig = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3], bytes[4]);
+            if (sig !== "%PDF-") {
+              feedback.textContent = "Rejected: File content does not match a valid PDF signature (%PDF-).";
+              addLog("UPLOAD_REJECTED", "Invalid PDF magic bytes rejected: " + file.name);
+              return;
+            }
+            const isOfficial = state.role === "TEACHER" || state.role === "ADMIN";
+            state.documents.unshift({
+              id: "doc-" + Date.now(),
+              title: file.name,
+              collection: isOfficial ? "Official College Docs" : "Student Private Notes",
+              submittedBy: state.userName + " (" + state.role + ")",
+              status: isOfficial ? "Pending" : "Private"
+            });
+            feedback.textContent = isOfficial
+              ? "Verified PDF signature. Added locally as Pending Admin approval (nothing uploaded to a server)."
+              : "Verified PDF signature. Added locally to Student Private Notes (kept separate from official RAG).";
+            addLog("UPLOAD_VALIDATED", "Validated PDF locally: " + file.name);
+            saveState();
+            renderDocuments();
+            showToast("PDF validated locally.");
+          };
+          reader.readAsArrayBuffer(file.slice(0, 8));
+        }
+
+        /* ==========================================================
+           VIEW 5: ADMIN LOGS
+           ========================================================== */
+        function renderAdminLogs() {
+          const tbody = document.getElementById("adminLogsBody");
+          tbody.innerHTML = "";
+          if (!state.logs.length) {
+            const tr = document.createElement("tr");
+            const td = el("td", "", "No session events recorded.");
+            td.colSpan = 4;
+            td.style.color = "var(--muted)";
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+          }
+          state.logs.forEach((entry) => {
+            const tr = document.createElement("tr");
+            tr.appendChild(el("td", "tabular", entry.time));
+            tr.appendChild(el("td", "tabular", entry.type));
+            tr.appendChild(el("td", "", entry.role));
+            tr.appendChild(el("td", "", entry.summary));
+            tbody.appendChild(tr);
+          });
+        }
+
+        /* ==========================================================
+           EVENT LISTENERS
+           ========================================================== */
+        document.getElementById("brandHomeLink").addEventListener("click", (e) => {
+          e.preventDefault();
+          switchView("chat");
+        });
+
+        document.getElementById("newChatBtn").addEventListener("click", () => {
+          stopStreaming();
+          state.activeChatId = null;
+          saveState();
+          switchView("chat");
+          renderHistory();
+          renderChat();
+          document.getElementById("composerInput").focus();
+        });
+
+        document.getElementById("chatSearchInput").addEventListener("input", renderHistory);
+
+        document.getElementById("themeToggleBtn").addEventListener("click", () => {
+          state.theme = state.theme === "dark" ? "light" : "dark";
+          saveState();
+          applyTheme();
+        });
+
+        document.getElementById("mobileMenuBtn").addEventListener("click", openMobileSidebar);
+        document.getElementById("mobileCloseBtn").addEventListener("click", closeMobileSidebar);
+        document.getElementById("sidebarBackdrop").addEventListener("click", closeMobileSidebar);
+
+        document.querySelectorAll("[data-view]").forEach((btn) => {
+          btn.addEventListener("click", () => switchView(btn.dataset.view));
+        });
+
+        document.querySelectorAll(".role-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.role = btn.dataset.role;
+            saveState();
+            applyRole();
+            showToast("Switched preview role to " + state.role);
+          });
+        });
+
+        document.querySelectorAll(".suggestion-card").forEach((card) => {
+          card.addEventListener("click", () => sendMessage(card.dataset.prompt));
+        });
+
+        document.getElementById("testScopeBtn").addEventListener("click", () => {
+          sendMessage("Who won yesterday's cricket match?");
+        });
+
+        document.getElementById("askPlannerFromViewBtn").addEventListener("click", () => {
+          sendMessage("Mere liye 7 din ka study plan banao, Maths weak hai.");
+        });
+
+        document.querySelectorAll("[data-plan-layout]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.planLayout = btn.dataset.planLayout;
+            saveState();
+            renderPlannerView();
+          });
+        });
+
+        document.querySelectorAll("[data-events-mode]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.eventsMode = btn.dataset.eventsMode;
+            saveState();
+            renderEventsView();
+          });
+        });
+
+        // Composer auto-resize & Enter key
+        const composer = document.getElementById("composerInput");
+        composer.addEventListener("input", () => {
+          composer.style.height = "auto";
+          composer.style.height = Math.min(composer.scrollHeight, 140) + "px";
+        });
+        composer.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+          }
+        });
+
+        document.getElementById("sendStopBtn").addEventListener("click", () => {
+          if (isStreaming) stopStreaming();
+          else sendMessage();
+        });
+
+        document.getElementById("attachPdfBtn").addEventListener("click", () => {
+          switchView("documents");
+          showToast("PDF validation is ready in the Documents tab.");
+        });
+
+        // PDF dropzone
+        const dropzone = document.getElementById("pdfDropzone");
+        const pdfInput = document.getElementById("pdfFileInput");
+        document.getElementById("selectPdfBtn").addEventListener("click", () => pdfInput.click());
+        pdfInput.addEventListener("change", (e) => {
+          if (e.target.files && e.target.files[0]) validatePdfFile(e.target.files[0]);
+          e.target.value = "";
+        });
+        dropzone.addEventListener("dragover", (e) => {
+          e.preventDefault();
+          dropzone.classList.add("drag");
+        });
+        dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag"));
+        dropzone.addEventListener("drop", (e) => {
+          e.preventDefault();
+          dropzone.classList.remove("drag");
+          if (e.dataTransfer.files && e.dataTransfer.files[0]) validatePdfFile(e.dataTransfer.files[0]);
+        });
+
+        // Profile modal
+        document.getElementById("profileBtn").addEventListener("click", () => {
+          document.getElementById("displayNameInput").value = state.userName;
+          document.getElementById("profileModal").classList.add("open");
+        });
+        document.getElementById("closeProfileModal").addEventListener("click", () => {
+          document.getElementById("profileModal").classList.remove("open");
+        });
+        document.getElementById("saveProfileBtn").addEventListener("click", () => {
+          const val = document.getElementById("displayNameInput").value.trim();
+          if (val) {
+            state.userName = val;
+            saveState();
+            applyRole();
+            showToast("Preview profile updated.");
+          }
+          document.getElementById("profileModal").classList.remove("open");
+        });
+        document.getElementById("resetDemoBtn").addEventListener("click", () => {
+          localStorage.removeItem(STORAGE_KEY);
+          state = createDefaultState();
+          applyTheme();
+          applyRole();
+          switchView("chat");
+          renderHistory();
+          renderChat();
+          document.getElementById("profileModal").classList.remove("open");
+          showToast("Demo data reset.");
+        });
+
+        // Rename modal
+        document.getElementById("cancelRenameBtn").addEventListener("click", () => {
+          document.getElementById("renameModal").classList.remove("open");
+        });
+        document.getElementById("confirmRenameBtn").addEventListener("click", () => {
+          const val = document.getElementById("renameInput").value.trim();
+          const chat = state.chats.find((c) => c.id === renameTargetId);
+          if (chat && val) {
+            chat.title = val;
+            saveState();
+            renderHistory();
+            showToast("Chat renamed.");
+          }
+          document.getElementById("renameModal").classList.remove("open");
+        });
+
+        document.getElementById("clearLogsBtn").addEventListener("click", () => {
+          state.logs = [];
+          saveState();
+          renderAdminLogs();
+          showToast("Session logs cleared.");
+        });
+
+        // Close modals on backdrop click or Escape
+        document.querySelectorAll(".modal-overlay").forEach((overlay) => {
+          overlay.addEventListener("click", (e) => {
+            if (e.target === overlay) overlay.classList.remove("open");
+          });
+        });
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            document.querySelectorAll(".modal-overlay.open").forEach((m) => m.classList.remove("open"));
+            closeMobileSidebar();
+          }
+        });
+
+        /* ==========================================================
+           INITIAL BOOT
+           ========================================================== */
+        applyTheme();
+        applyRole();
+        renderHistory();
+        renderChat();
+        switchView(state.activeView || "chat");
+      })();
+    </script>
+  </body>
+</html>

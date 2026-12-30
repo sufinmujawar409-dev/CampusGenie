@@ -1,0 +1,805 @@
+import crypto from 'crypto';
+import { Router, Response } from 'express';
+import { env } from '../config/env';
+import { AuthenticatedRequest, requireAuth, requireRole } from '../middleware/auth';
+import { sensitiveActionLimiter } from '../middleware/rateLimit';
+import { StoredObjectRef } from '../rag/contracts';
+import { getRepository } from '../repositories';
+import { malwareScanner } from '../security/clamavScanner';
+import { validatePdfBuffer } from '../security/pdfValidator';
+import { getObjectStorage } from '../storage';
+import { COLLEGE_ID } from '../types/domain';
+import { AppError, MISSING_DOC_MESSAGE, sendError, sendSuccess } from '../utils/apiResponse';
+import { recordAudit } from '../utils/helpers';
+import { toPublicDocument } from '../utils/security';
+import { generateChatReply } from '../ai/chatService';
+import {
+  createManualEntrySchema,
+  knowledgeAskSchema,
+  submitDocumentMetaSchema,
+  updateManualEntrySchema,
+  uploadDocumentHeadersSchema,
+} from '../utils/validation';
+
+export const knowledgeRouter = Router();
+export const documentsRouter = Router();
+
+knowledgeRouter.use(requireAuth);
+documentsRouter.use(requireAuth);
+
+async function readBoundedPdfStream(
+  req: AuthenticatedRequest,
+  maxBytes: number,
+): Promise<Buffer> {
+  const rawContentType = req.headers['content-type'];
+  const mimeType =
+    typeof rawContentType === 'string' ? rawContentType.split(';')[0].trim().toLowerCase() : '';
+  if (mimeType !== 'application/pdf') {
+    throw new AppError(
+      400,
+      'FILE_NOT_ALLOWED',
+      'Only raw application/pdf binary uploads are accepted.',
+    );
+  }
+
+  const rawContentLength = req.headers['content-length'];
+  if (rawContentLength !== undefined) {
+    const lengthHeader = typeof rawContentLength === 'string' ? rawContentLength.trim() : '';
+    if (!/^\d+$/.test(lengthHeader)) {
+      throw new AppError(400, 'FILE_NOT_ALLOWED', 'Invalid Content-Length header.');
+    }
+    const declaredLength = Number(lengthHeader);
+    if (!Number.isSafeInteger(declaredLength) || declaredLength <= 0) {
+      throw new AppError(400, 'FILE_NOT_ALLOWED', 'Uploaded PDF body must not be empty.');
+    }
+    if (declaredLength > maxBytes) {
+      throw new AppError(
+        400,
+        'FILE_NOT_ALLOWED',
+        `PDF exceeds the maximum allowed size of ${Math.floor(maxBytes / (1024 * 1024))} MB.`,
+      );
+    }
+  }
+
+  return new Promise<Buffer>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    let ended = false;
+    let settled = false;
+
+    const cleanup = () => {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('aborted', onAborted);
+      req.off('close', onClose);
+      req.off('error', onError);
+    };
+
+    const fail = (err: AppError) => {
+      if (settled) return;
+      settled = true;
+      chunks.length = 0;
+      cleanup();
+      reject(err);
+    };
+
+    const onData = (chunk: Buffer | string) => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      totalBytes += buf.length;
+      if (totalBytes > maxBytes) {
+        req.pause();
+        fail(
+          new AppError(
+            400,
+            'FILE_NOT_ALLOWED',
+            `PDF exceeds the maximum allowed size of ${Math.floor(maxBytes / (1024 * 1024))} MB.`,
+          ),
+        );
+        return;
+      }
+      chunks.push(buf);
+    };
+
+    const onEnd = () => {
+      ended = true;
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (totalBytes === 0) {
+        reject(new AppError(400, 'FILE_NOT_ALLOWED', 'Uploaded PDF body is empty.'));
+        return;
+      }
+      resolve(Buffer.concat(chunks, totalBytes));
+    };
+
+    const onAborted = () => {
+      fail(new AppError(400, 'VALIDATION_ERROR', 'PDF upload stream was interrupted.'));
+    };
+
+    const onClose = () => {
+      if (!ended) {
+        fail(new AppError(400, 'VALIDATION_ERROR', 'PDF upload stream closed prematurely.'));
+      }
+    };
+
+    const onError = () => {
+      fail(new AppError(400, 'VALIDATION_ERROR', 'Failed to read PDF upload stream.'));
+    };
+
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('aborted', onAborted);
+    req.on('close', onClose);
+    req.on('error', onError);
+  });
+}
+
+// RAG knowledge lookup over approved official college knowledge
+knowledgeRouter.post('/ask', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const parsed = knowledgeAskSchema.parse(req.body);
+    const reply = await generateChatReply({
+      role: req.user!.role,
+      priorMessages: [],
+      userContent: parsed.question,
+    });
+    sendSuccess(
+      res,
+      {
+        answer: reply.text,
+        citations: reply.citations,
+        verified: !reply.missingDoc && !reply.refused && reply.citations.length > 0,
+        code: reply.missingDoc ? 'NO_VERIFIED_SOURCE' : reply.refused ? 'FORBIDDEN' : undefined,
+      },
+      'Knowledge query processed',
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+knowledgeRouter.get('/sources/:sourceId', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const doc = await getRepository().findDocumentById(req.params.sourceId);
+    if (!doc || doc.approvalStatus !== 'APPROVED') {
+      sendError(res, 404, 'NOT_FOUND', 'Verified source not found.');
+      return;
+    }
+    const currentVer = doc.versions.find((v) => v.versionId === doc.currentVersionId);
+    sendSuccess(
+      res,
+      {
+        source: {
+          id: doc.id,
+          title: doc.title,
+          description: doc.description,
+          documentType: doc.documentType,
+          sourceType: doc.sourceType ?? 'PDF',
+          version: currentVer ? `v${currentVer.versionNumber}` : 'v1',
+          pageCount: currentVer?.pageCount ?? undefined,
+          chunkCount: currentVer?.chunkCount ?? undefined,
+          processingState: currentVer?.processingState ?? doc.processingState,
+          sourceTitle: currentVer?.sourceTitle ?? undefined,
+          sourceUrl: currentVer?.sourceUrl ?? undefined,
+          pageOrSection: currentVer?.pageOrSection ?? undefined,
+        },
+      },
+      'Verified source retrieved',
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Role-scoped knowledge directory:
+// - ADMIN sees all submissions
+// - TEACHER sees approved documents plus their own submissions
+// - STUDENT sees approved documents only
+documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const all = await getRepository().listDocuments();
+    const role = req.user!.role;
+    const userId = req.user!.id;
+    const visible =
+      role === 'ADMIN'
+        ? all
+        : role === 'TEACHER'
+          ? all.filter((d) => d.approvalStatus === 'APPROVED' || d.submittedBy === userId)
+          : all.filter((d) => d.approvalStatus === 'APPROVED');
+    sendSuccess(
+      res,
+      { documents: visible.map(toPublicDocument) },
+      'Documents retrieved',
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Stage 7D: Secure raw application/pdf binary upload workflow (TEACHER-only)
+documentsRouter.post(
+  '/upload',
+  sensitiveActionLimiter,
+  requireRole('TEACHER'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    const repo = getRepository();
+    let claimedChecksum: string | null = null;
+    let lockToken: string | null = null;
+
+    try {
+      const parsedMeta = uploadDocumentHeadersSchema.parse({
+        title: req.headers['x-doc-title'],
+        description: req.headers['x-doc-description'],
+        documentType: req.headers['x-doc-type'],
+        fileName: req.headers['x-doc-file-name'],
+      });
+
+      const pdfBuffer = await readBoundedPdfStream(req, env.maxPdfBytes);
+      const validated = validatePdfBuffer({
+        body: pdfBuffer,
+        contentType: 'application/pdf',
+        fileName: parsedMeta.fileName,
+        maxBytes: env.maxPdfBytes,
+      });
+
+      const storage = getObjectStorage();
+      if (!storage.isConfigured()) {
+        sendError(
+          res,
+          503,
+          'SERVER_ERROR',
+          'Private object storage is not configured; PDF upload cannot proceed.',
+        );
+        return;
+      }
+
+      const candidateLock = crypto.randomUUID();
+      const lockAcquired = await repo.claimUploadChecksum(
+        validated.checksumSha256,
+        candidateLock,
+        req.user!.id,
+      );
+      if (!lockAcquired) {
+        sendError(
+          res,
+          409,
+          'VALIDATION_ERROR',
+          'An identical PDF upload is already in progress; please try again shortly.',
+        );
+        return;
+      }
+      claimedChecksum = validated.checksumSha256;
+      lockToken = candidateLock;
+
+      const existing = await repo.findActiveDocumentByChecksum(validated.checksumSha256);
+      if (existing) {
+        sendError(
+          res,
+          409,
+          'VALIDATION_ERROR',
+          'An active or pending document with identical PDF content already exists.',
+        );
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const docId = `doc-${crypto.randomUUID()}`;
+      const versionId = `ver-${crypto.randomUUID()}`;
+
+      let storedRef: StoredObjectRef;
+      try {
+        storedRef = await storage.putQuarantine({
+          collegeId: COLLEGE_ID,
+          documentId: docId,
+          versionId,
+          body: pdfBuffer,
+          checksumSha256: validated.checksumSha256,
+          contentType: 'application/pdf',
+        });
+      } catch (err) {
+        if (err instanceof AppError) throw err;
+        throw new AppError(
+          503,
+          'SERVER_ERROR',
+          'Failed to write uploaded PDF to private quarantine storage.',
+        );
+      }
+
+      try {
+        await repo.createDocument({
+          id: docId,
+          collegeId: COLLEGE_ID,
+          title: parsedMeta.title,
+          description: parsedMeta.description,
+          documentType: parsedMeta.documentType,
+          sourceType: 'PDF',
+          submittedBy: req.user!.id,
+          approvalStatus: 'PENDING',
+          processingState: 'PENDING_SCAN',
+          currentVersionId: versionId,
+          retiredAt: null,
+          retiredBy: null,
+          lastErrorCode: null,
+          versions: [
+            {
+              versionId,
+              versionNumber: 1,
+              fileName: parsedMeta.fileName,
+              mimeType: 'application/pdf',
+              fileSizeBytes: storedRef.sizeBytes,
+              checksumSha256: validated.checksumSha256,
+              storageKey: storedRef.storageKey,
+              submittedBy: req.user!.id,
+              approvalStatus: 'PENDING',
+              scanStatus: 'PENDING_SCAN',
+              processingState: 'PENDING_SCAN',
+              scanEngine: null,
+              scannedAt: null,
+              secondScannedAt: null,
+              embeddingModel: null,
+              embeddingDimensions: null,
+              pageCount: null,
+              chunkCount: null,
+              lastErrorCode: null,
+              retentionExpiresAt: null,
+              reviewedBy: null,
+              reviewedAt: null,
+              rejectionReason: null,
+              isCurrentApproved: false,
+              createdAt: now,
+            },
+          ],
+          createdAt: now,
+          updatedAt: now,
+        });
+      } catch {
+        await storage.deleteObject(storedRef.storageKey).catch(() => undefined);
+        await recordAudit({
+          actorUserId: req.user!.id,
+          actorRole: 'TEACHER',
+          action: 'DOCUMENT_UPLOAD_ROLLED_BACK',
+          targetType: 'DOCUMENT',
+          targetId: docId,
+          summary:
+            'Rolled back private quarantine PDF object after database persistence failure.',
+          requestId: req.requestId,
+        }).catch(() => undefined);
+        throw new AppError(
+          503,
+          'SERVER_ERROR',
+          'Failed to save document upload metadata; private quarantine file rolled back.',
+        );
+      }
+
+      await repo.updateDocumentProcessingState(docId, versionId, {
+        processingState: 'SCANNING',
+        scanStatus: 'SCANNING',
+        updatedAt: new Date().toISOString(),
+      });
+
+      const scanRes = await malwareScanner.scanBuffer(pdfBuffer, {
+        fileLabel: parsedMeta.fileName,
+      });
+
+      if (scanRes.status === 'INFECTED') {
+        await storage.deleteObject(storedRef.storageKey).catch(() => undefined);
+        await repo.updateDocumentProcessingState(docId, versionId, {
+          processingState: 'BLOCKED',
+          scanStatus: 'INFECTED',
+          scanEngine: scanRes.engine,
+          scannedAt: scanRes.checkedAt,
+          lastErrorCode: 'FILE_NOT_ALLOWED',
+          updatedAt: scanRes.checkedAt,
+        });
+        await repo.reviewDocumentCurrentVersion(docId, {
+          approvalStatus: 'REJECTED',
+          reviewedBy: 'SYSTEM',
+          reviewedAt: scanRes.checkedAt,
+          rejectionReason: 'Blocked by upload malware scan.',
+          isCurrentApproved: false,
+        });
+        await recordAudit({
+          actorUserId: req.user!.id,
+          actorRole: 'TEACHER',
+          action: 'DOCUMENT_BLOCKED_INFECTED',
+          targetType: 'DOCUMENT',
+          targetId: docId,
+          summary:
+            'Upload ClamAV scan detected unsafe content; quarantined file deleted and version marked BLOCKED.',
+          requestId: req.requestId,
+        });
+        sendError(
+          res,
+          422,
+          'FILE_NOT_ALLOWED',
+          'Malware scan detected unsafe content; quarantined PDF was deleted and upload was blocked.',
+        );
+        return;
+      }
+
+      if (scanRes.status === 'CLEAN') {
+        const updated = await repo.updateDocumentProcessingState(docId, versionId, {
+          processingState: 'PENDING_APPROVAL',
+          scanStatus: 'CLEAN',
+          scanEngine: scanRes.engine,
+          scannedAt: scanRes.checkedAt,
+          lastErrorCode: null,
+          updatedAt: scanRes.checkedAt,
+        });
+        if (!updated) {
+          throw new AppError(503, 'SERVER_ERROR', 'Failed to finalize clean scan state.');
+        }
+
+        await recordAudit({
+          actorUserId: req.user!.id,
+          actorRole: 'TEACHER',
+          action: 'DOCUMENT_UPLOADED_AND_SCANNED_CLEAN',
+          targetType: 'DOCUMENT',
+          targetId: docId,
+          summary: `Uploaded PDF (${parsedMeta.documentType}, ${storedRef.sizeBytes} bytes) to private quarantine and verified CLEAN by ClamAV; awaiting Admin review.`,
+          requestId: req.requestId,
+        });
+
+        sendSuccess(
+          res,
+          {
+            document: toPublicDocument(updated),
+            uploadSummary: {
+              checksumSha256: validated.checksumSha256,
+              fileSizeBytes: storedRef.sizeBytes,
+              quarantined: true,
+              scanStatus: 'CLEAN',
+              processingState: 'PENDING_APPROVAL',
+              readyForApproval: true,
+              scannerConfigured: true,
+            },
+          },
+          'PDF uploaded to private quarantine, scanned CLEAN, and queued for Admin approval.',
+          201,
+        );
+        return;
+      }
+
+      const updated = await repo.updateDocumentProcessingState(docId, versionId, {
+        processingState: 'PENDING_SCAN',
+        scanStatus: 'SCAN_FAILED',
+        scanEngine: scanRes.engine,
+        scannedAt: scanRes.checkedAt,
+        lastErrorCode: 'FILE_SCAN_FAILED',
+        updatedAt: scanRes.checkedAt,
+      });
+      if (!updated) {
+        throw new AppError(503, 'SERVER_ERROR', 'Failed to record scan-failed state.');
+      }
+
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'TEACHER',
+        action: 'DOCUMENT_UPLOAD_SCAN_FAILED',
+        targetType: 'DOCUMENT',
+        targetId: docId,
+        summary:
+          'Uploaded PDF stored in private quarantine; ClamAV scan failed or is unconfigured, so Admin approval remains blocked.',
+        requestId: req.requestId,
+      });
+
+      sendSuccess(
+        res,
+        {
+          document: toPublicDocument(updated),
+          uploadSummary: {
+            checksumSha256: validated.checksumSha256,
+            fileSizeBytes: storedRef.sizeBytes,
+            quarantined: true,
+            scanStatus: 'SCAN_FAILED',
+            processingState: 'PENDING_SCAN',
+            readyForApproval: false,
+            scannerConfigured: malwareScanner.isConfigured(),
+          },
+        },
+        'PDF stored in private quarantine with scan failed/pending; Admin approval remains blocked until a clean ClamAV scan completes.',
+        202,
+      );
+    } catch (err) {
+      next(err);
+    } finally {
+      if (claimedChecksum && lockToken) {
+        await repo.releaseUploadChecksum(claimedChecksum, lockToken).catch(() => undefined);
+      }
+    }
+  },
+);
+
+// Metadata-only submission for Teacher/Admin (no live PDF storage or malware scanning claimed).
+// Internal `storageKey` is strictly stripped from all API responses via toPublicDocument().
+documentsRouter.post(
+  '/',
+  requireRole('TEACHER', 'ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const parsed = submitDocumentMetaSchema.parse(req.body);
+      const now = new Date().toISOString();
+      const docId = `doc-${crypto.randomUUID()}`;
+      const versionId = `ver-${crypto.randomUUID()}`;
+
+      const document = await getRepository().createDocument({
+        id: docId,
+        collegeId: COLLEGE_ID,
+        title: parsed.title,
+        description: parsed.description,
+        documentType: parsed.documentType,
+        sourceType: 'PDF',
+        submittedBy: req.user!.id,
+        approvalStatus: 'PENDING',
+        processingState: 'NOT_INDEXED',
+        currentVersionId: versionId,
+        retiredAt: null,
+        retiredBy: null,
+        lastErrorCode: null,
+        versions: [
+          {
+            versionId,
+            versionNumber: 1,
+            fileName: parsed.fileName,
+            mimeType: parsed.mimeType,
+            fileSizeBytes: parsed.fileSizeBytes,
+            checksumSha256: null,
+            storageKey: `private-pending/${COLLEGE_ID}/${docId}/${versionId}.pdf`,
+            submittedBy: req.user!.id,
+            approvalStatus: 'PENDING',
+            scanStatus: 'NOT_SCANNED_PREVIEW',
+            processingState: 'NOT_INDEXED',
+            scanEngine: null,
+            scannedAt: null,
+            secondScannedAt: null,
+            embeddingModel: null,
+            embeddingDimensions: null,
+            pageCount: null,
+            chunkCount: null,
+            lastErrorCode: null,
+            retentionExpiresAt: null,
+            reviewedBy: null,
+            reviewedAt: null,
+            rejectionReason: null,
+            isCurrentApproved: false,
+            createdAt: now,
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: req.user!.role,
+        action: 'DOCUMENT_METADATA_SUBMITTED',
+        targetType: 'DOCUMENT',
+        targetId: docId,
+        summary: `Submitted PDF metadata (${parsed.documentType}) pending review; GCS storage and ClamAV scanner are not connected yet.`,
+        requestId: req.requestId,
+      });
+
+      sendSuccess(
+        res,
+        {
+          document: toPublicDocument(document),
+          liveStorageConnected: false,
+          malwareScannerConnected: false,
+        },
+        'Document metadata submitted for approval (no live PDF upload, GCS storage, or ClamAV scan in Stage 7A).',
+        201,
+      );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+documentsRouter.get(
+  '/my-submissions',
+  requireRole('TEACHER', 'ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const documents = await getRepository().listDocumentsBySubmitter(req.user!.id);
+      sendSuccess(res, { documents: documents.map(toPublicDocument) }, 'Submissions retrieved');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+documentsRouter.get(
+  '/:id',
+  requireRole('TEACHER', 'ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const doc = await getRepository().findDocumentById(req.params.id);
+      if (!doc) {
+        sendError(res, 404, 'NOT_FOUND', 'Document not found.');
+        return;
+      }
+      if (req.user!.role !== 'ADMIN' && doc.submittedBy !== req.user!.id) {
+        sendError(res, 403, 'FORBIDDEN', 'You can only view your own submitted documents.');
+        return;
+      }
+      sendSuccess(res, { document: toPublicDocument(doc) }, 'Document retrieved');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+documentsRouter.post(
+  '/manual',
+  sensitiveActionLimiter,
+  requireRole('TEACHER', 'ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const parsed = createManualEntrySchema.parse(req.body);
+      const now = new Date().toISOString();
+      const docId = `doc-man-${crypto.randomUUID()}`;
+      const versionId = `ver-man-${crypto.randomUUID()}`;
+
+      const document = await getRepository().createDocument({
+        id: docId,
+        collegeId: COLLEGE_ID,
+        title: parsed.title,
+        description: parsed.description,
+        documentType: parsed.category,
+        sourceType: 'MANUAL',
+        submittedBy: req.user!.id,
+        approvalStatus: 'PENDING',
+        processingState: 'PENDING_APPROVAL',
+        currentVersionId: versionId,
+        retiredAt: null,
+        retiredBy: null,
+        lastErrorCode: null,
+        versions: [
+          {
+            versionId,
+            versionNumber: 1,
+            fileName: `${parsed.category.toLowerCase().replace(/\s+/g, '-')}-manual-entry.txt`,
+            mimeType: 'text/plain',
+            fileSizeBytes: Buffer.byteLength(parsed.description, 'utf8'),
+            checksumSha256: null,
+            storageKey: `manual-entry/${COLLEGE_ID}/${docId}/${versionId}`,
+            submittedBy: req.user!.id,
+            approvalStatus: 'PENDING',
+            scanStatus: 'CLEAN',
+            processingState: 'PENDING_APPROVAL',
+            scanEngine: 'Manual Source Verification',
+            scannedAt: now,
+            secondScannedAt: null,
+            embeddingModel: null,
+            embeddingDimensions: null,
+            pageCount: 1,
+            chunkCount: null,
+            lastErrorCode: null,
+            retentionExpiresAt: null,
+            reviewedBy: null,
+            reviewedAt: null,
+            rejectionReason: null,
+            isCurrentApproved: false,
+            category: parsed.category,
+            sourceTitle: parsed.sourceTitle,
+            sourceTypeRef: parsed.sourceTypeRef,
+            sourceUrl: parsed.sourceUrl || null,
+            pageOrSection: parsed.pageOrSection || null,
+            verificationNotes: parsed.verificationNotes || null,
+            createdAt: now,
+          },
+        ],
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: req.user!.role,
+        action: 'KNOWLEDGE_MANUAL_SUBMITTED',
+        targetType: 'DOCUMENT',
+        targetId: docId,
+        summary: `Submitted manual knowledge entry for category "${parsed.category}" with source "${parsed.sourceTitle}"; pending Admin review.`,
+        requestId: req.requestId,
+      });
+
+      sendSuccess(
+        res,
+        { document: toPublicDocument(document) },
+        'Manual knowledge entry submitted for Admin approval.',
+        201,
+      );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+documentsRouter.put(
+  '/:id/manual',
+  sensitiveActionLimiter,
+  requireRole('TEACHER', 'ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const repo = getRepository();
+      const existing = await repo.findDocumentById(req.params.id);
+      if (!existing) {
+        sendError(res, 404, 'NOT_FOUND', 'Knowledge entry not found.');
+        return;
+      }
+      if (req.user!.role !== 'ADMIN' && existing.submittedBy !== req.user!.id) {
+        sendError(res, 403, 'FORBIDDEN', 'You can only update your own manual submissions.');
+        return;
+      }
+
+      const parsed = updateManualEntrySchema.parse(req.body);
+      const now = new Date().toISOString();
+      const newVersionId = `ver-man-${crypto.randomUUID()}`;
+      const latestVersionNum = existing.versions.reduce((max, v) => Math.max(max, v.versionNumber), 0);
+      const activeCategory = parsed.category ?? existing.documentType;
+      const activeTitle = parsed.title ?? existing.title;
+      const activeDescription = parsed.description ?? existing.description;
+
+      const currentVer = existing.versions.find((v) => v.versionId === existing.currentVersionId);
+
+      const newVersion = {
+        versionId: newVersionId,
+        versionNumber: latestVersionNum + 1,
+        fileName: `${activeCategory.toLowerCase().replace(/\s+/g, '-')}-manual-entry.txt`,
+        mimeType: 'text/plain',
+        fileSizeBytes: Buffer.byteLength(activeDescription, 'utf8'),
+        checksumSha256: null,
+        storageKey: `manual-entry/${COLLEGE_ID}/${existing.id}/${newVersionId}`,
+        submittedBy: req.user!.id,
+        approvalStatus: 'PENDING' as const,
+        scanStatus: 'CLEAN' as const,
+        processingState: 'PENDING_APPROVAL' as const,
+        scanEngine: 'Manual Source Verification',
+        scannedAt: now,
+        secondScannedAt: null,
+        embeddingModel: null,
+        embeddingDimensions: null,
+        pageCount: 1,
+        chunkCount: null,
+        lastErrorCode: null,
+        retentionExpiresAt: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        rejectionReason: null,
+        isCurrentApproved: false,
+        category: activeCategory as any,
+        sourceTitle: parsed.sourceTitle ?? currentVer?.sourceTitle ?? '',
+        sourceTypeRef: parsed.sourceTypeRef ?? currentVer?.sourceTypeRef ?? '',
+        sourceUrl: parsed.sourceUrl !== undefined ? (parsed.sourceUrl || null) : currentVer?.sourceUrl,
+        pageOrSection: parsed.pageOrSection !== undefined ? (parsed.pageOrSection || null) : currentVer?.pageOrSection,
+        verificationNotes: parsed.verificationNotes !== undefined ? (parsed.verificationNotes || null) : currentVer?.verificationNotes,
+        createdAt: now,
+      };
+
+      const updated = await repo.restoreDocumentVersion(existing.id, newVersion, now);
+      if (!updated) {
+        sendError(res, 404, 'NOT_FOUND', 'Failed to update knowledge entry.');
+        return;
+      }
+
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: req.user!.role,
+        action: 'KNOWLEDGE_MANUAL_UPDATED',
+        targetType: 'DOCUMENT',
+        targetId: existing.id,
+        summary: `Created version #${newVersion.versionNumber} for manual knowledge entry; pending Admin review while prior approved version remains active.`,
+        requestId: req.requestId,
+      });
+
+      sendSuccess(
+        res,
+        { document: toPublicDocument(updated) },
+        'Manual knowledge entry updated and submitted as a new pending version.',
+      );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
