@@ -13,6 +13,7 @@ import { recordAudit } from '../utils/helpers';
 import { toPublicDocument } from '../utils/security';
 import { generateChatReply } from '../ai/chatService';
 import {
+  classifyLegacyDocumentSchema,
   createManualEntrySchema,
   knowledgeAskSchema,
   submitDocumentMetaSchema,
@@ -644,6 +645,53 @@ documentsRouter.post(
         'Manual knowledge entry submitted for Admin approval.',
         201,
       );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Admin-only classification for legacy documents with missing/UNASSIGNED course scope.
+documentsRouter.put(
+  '/:id/course-scope',
+  sensitiveActionLimiter,
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const parsed = classifyLegacyDocumentSchema.parse(req.body);
+      const repo = getRepository();
+      const existing = await repo.findDocumentById(req.params.id);
+      if (!existing) {
+        sendError(res, 404, 'NOT_FOUND', 'Document not found.');
+        return;
+      }
+      if (existing.courseId && existing.courseId !== 'UNASSIGNED') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'Only documents without an assigned course can be classified here.');
+        return;
+      }
+      if (parsed.courseId !== 'ALL') {
+        const courses = await repo.listAcademicCourses({ status: 'ACTIVE' });
+        if (!courses.some((course) => course.id === parsed.courseId)) {
+          sendError(res, 400, 'VALIDATION_ERROR', 'Choose an active Academic Hub course or ALL.');
+          return;
+        }
+      }
+      const now = new Date().toISOString();
+      const updated = await repo.updateDocumentCourseScope(existing.id, parsed.courseId, now);
+      if (!updated) {
+        sendError(res, 404, 'NOT_FOUND', 'Document not found.');
+        return;
+      }
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'LEGACY_DOCUMENT_COURSE_CLASSIFIED',
+        targetType: 'DOCUMENT',
+        targetId: existing.id,
+        summary: `Admin classified legacy document course scope as ${parsed.courseId}; existing chunks were updated to match.`,
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { document: toPublicDocument(updated) }, 'Legacy document course scope classified.');
     } catch (err) {
       next(err);
     }
