@@ -1280,15 +1280,20 @@ export class MongoRepository implements CampusGenieRepository {
     topK: number;
     minSimilarity: number;
     documentTypes?: Array<DocumentEntity['documentType']>;
+    courseIds?: string[];
   }): Promise<{
     results: Array<{ chunk: DocumentChunkEntity; score: number }>;
     engine: 'atlas-vector-search' | 'cosine-fallback';
   }> {
+    if (params.courseIds && params.courseIds.length === 0) {
+      return { results: [], engine: 'cosine-fallback' };
+    }
     const filter: Record<string, unknown> = {
       collegeId: COLLEGE_ID,
       isCurrentApproved: true,
       indexingState: 'INDEXED',
     };
+    if (params.courseIds) filter.courseId = { $in: params.courseIds };
     if (params.documentTypes && params.documentTypes.length > 0) {
       filter.documentType = { $in: params.documentTypes };
     }
@@ -1332,9 +1337,9 @@ export class MongoRepository implements CampusGenieRepository {
       // Atlas Vector Search index may not yet be provisioned in Atlas UI — fall back safely.
     }
 
-    const candidates = await this.listAllApprovedIndexedChunks({
+    const candidates = (await this.listAllApprovedIndexedChunks({
       documentTypes: params.documentTypes,
-    });
+    })).filter((chunk) => !params.courseIds || params.courseIds.includes(chunk.courseId ?? 'ALL'));
     const scored: Array<{ chunk: DocumentChunkEntity; score: number }> = [];
     for (const chunk of candidates) {
       const a = params.queryVector;
