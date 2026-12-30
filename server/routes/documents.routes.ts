@@ -257,6 +257,10 @@ documentsRouter.post(
         courseId: req.headers['x-doc-course-id'] ?? 'ALL',
         fileName: req.headers['x-doc-file-name'],
       });
+      if (parsedMeta.documentType === 'Syllabus' && req.user!.role !== 'ADMIN') {
+        sendError(res, 403, 'FORBIDDEN', 'Only Admin can upload official syllabus PDFs.');
+        return;
+      }
 
       const pdfBuffer = await readBoundedPdfStream(req, env.maxPdfBytes);
       const validated = validatePdfBuffer({
@@ -409,7 +413,7 @@ documentsRouter.post(
       }
 
       let indexing: { state: string; chunkCount: number; pageCount: number; error: string | null } | null = null;
-      if (req.user!.role === 'ADMIN') {
+      if (req.user!.role === 'ADMIN' && parsedMeta.documentType !== 'Syllabus') {
         // Admin uploads bypass the approval queue. The PDF was structurally validated
         // before storage; this workflow does not claim to perform a malware scan.
         const approvalLock = crypto.randomUUID();
@@ -463,17 +467,25 @@ documentsRouter.post(
           requestId: req.requestId,
         });
       } else {
+        const isAdminSyllabusImport =
+          req.user!.role === 'ADMIN' && parsedMeta.documentType === 'Syllabus';
         await recordAudit({
           actorUserId: req.user!.id,
-          actorRole: 'TEACHER',
-          action: 'DOCUMENT_UPLOADED_PENDING_APPROVAL',
+          actorRole: req.user!.role,
+          action: isAdminSyllabusImport
+            ? 'SYLLABUS_UPLOADED_PENDING_EXTRACTION'
+            : 'DOCUMENT_UPLOADED_PENDING_APPROVAL',
           targetType: 'DOCUMENT',
           targetId: docId,
-          summary: `Teacher uploaded PDF (${parsedMeta.documentType}, ${storedRef.sizeBytes} bytes) to private quarantine; awaiting Admin approval.`,
+          summary: isAdminSyllabusImport
+            ? `Admin uploaded official syllabus PDF (${storedRef.sizeBytes} bytes) to private quarantine; waiting for text extraction and validation before approval or RAG indexing.`
+            : `Teacher uploaded PDF (${parsedMeta.documentType}, ${storedRef.sizeBytes} bytes) to private quarantine; awaiting Admin approval.`,
           requestId: req.requestId,
         });
       }
 
+      const isAdminSyllabusImport =
+        req.user!.role === 'ADMIN' && parsedMeta.documentType === 'Syllabus';
       sendSuccess(
         res,
         {
@@ -481,17 +493,19 @@ documentsRouter.post(
           uploadSummary: {
             checksumSha256: validated.checksumSha256,
             fileSizeBytes: storedRef.sizeBytes,
-            quarantined: req.user!.role === 'TEACHER',
+            quarantined: req.user!.role === 'TEACHER' || isAdminSyllabusImport,
             scanStatus: 'NOT_SCANNED_PREVIEW',
-            approvalStatus: req.user!.role === 'ADMIN' ? 'APPROVED' : 'PENDING',
+            approvalStatus: req.user!.role === 'ADMIN' && !isAdminSyllabusImport ? 'APPROVED' : 'PENDING',
             processingState: indexing?.state ?? 'PENDING_APPROVAL',
             readyForApproval: req.user!.role === 'TEACHER',
             indexing,
           },
         },
-        req.user!.role === 'ADMIN'
-          ? 'PDF uploaded and automatically approved; RAG indexing started.'
-          : 'PDF uploaded to private quarantine and queued for Admin approval. No malware scan is required.',
+        isAdminSyllabusImport
+          ? 'Syllabus PDF uploaded privately. Extract and validate its contents before publishing; RAG indexing has not started.'
+          : req.user!.role === 'ADMIN'
+            ? 'PDF uploaded and automatically approved; RAG indexing started.'
+            : 'PDF uploaded to private quarantine and queued for Admin approval. No malware scan is required.',
         201,
       );
     } catch (err) {
@@ -626,8 +640,8 @@ documentsRouter.post(
         sendError(res, 422, 'VALIDATION_ERROR', 'Select a course and upload this file as a Syllabus document before extraction.');
         return;
       }
-      if (document.approvalStatus !== 'APPROVED') {
-        sendError(res, 409, 'VALIDATION_ERROR', 'Only an Admin-approved syllabus PDF can be extracted.');
+      if (document.approvalStatus === 'REJECTED') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'A rejected syllabus PDF cannot be extracted.');
         return;
       }
 
@@ -637,7 +651,7 @@ documentsRouter.post(
         return;
       }
       const version = document.versions.find((item) =>
-        item.versionId === document.currentVersionId && item.isCurrentApproved,
+        item.versionId === document.currentVersionId && item.approvalStatus !== 'REJECTED',
       );
       if (!version || version.mimeType !== 'application/pdf') {
         sendError(res, 409, 'VALIDATION_ERROR', 'The current approved PDF version could not be found.');
