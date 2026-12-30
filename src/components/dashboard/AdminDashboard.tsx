@@ -762,14 +762,25 @@ export function AdminDashboard({
                             {doc.documentType} · Scan: {latest?.scanStatus ?? 'PENDING_SCAN'} ·{' '}
                             {latest ? formatFileSize(latest.fileSizeBytes) : ''}
                           </p>
+                          {latest?.scanStatus === 'SCAN_FAILED' && (
+                            <p className="mt-2 max-w-xl rounded-lg bg-amber-500/10 p-2 text-[11px] leading-relaxed text-amber-700">
+                              Security scan failed. PDF approval stays blocked until ClamAV is configured, reachable, and returns a verified CLEAN result. After fixing the scanner, use Retry scan &amp; approve.
+                            </p>
+                          )}
+                          {(latest?.scanStatus === 'INFECTED' || latest?.scanStatus === 'BLOCKED') && (
+                            <p className="mt-2 rounded-lg bg-red-500/10 p-2 text-[11px] text-red-700">
+                              This PDF is blocked and cannot be approved.
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
+                            disabled={latest?.scanStatus === 'INFECTED' || latest?.scanStatus === 'BLOCKED'}
                             onClick={() => void handleLiveDocReview(doc.id, 'approve')}
-                            className="h-7 rounded-md bg-[var(--teal)] px-2.5 font-semibold text-white"
+                            className="h-7 rounded-md bg-[var(--teal)] px-2.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
                           >
-                            Approve
+                            {latest?.scanStatus === 'SCAN_FAILED' ? 'Retry scan & approve' : 'Approve'}
                           </button>
                           <button
                             type="button"
