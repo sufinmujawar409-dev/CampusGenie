@@ -564,12 +564,12 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
     const collegeStudentId = parsed.collegeStudentId.trim().toUpperCase();
     const repo = getRepository();
     const roster = await repo.findStudentRosterRecord(collegeStudentId);
-    if (!roster || !roster.isEligible || roster.courseId !== parsed.courseId) {
+    if (!roster || !roster.isEligible) {
       sendError(res, 400, 'VALIDATION_ERROR', 'Student details could not be matched with the Admin-approved college roster.');
       return;
     }
     const course = await repo.findAcademicCourseById(roster.courseId);
-    if (!course || course.status !== 'ACTIVE') {
+    if (!course || course.status !== 'ACTIVE' || course.codeNormalized !== parsed.courseCode) {
       sendError(res, 400, 'VALIDATION_ERROR', 'The assigned course is not currently active.');
       return;
     }
