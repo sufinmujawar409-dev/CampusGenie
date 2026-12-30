@@ -143,6 +143,7 @@ knowledgeRouter.post('/ask', async (req: AuthenticatedRequest, res: Response, ne
       priorMessages: [],
       userContent: parsed.question,
       courseId: req.user!.registeredCourseId,
+      assignedCourseIds: req.user!.assignedCourseIds,
     });
     sendSuccess(
       res,
