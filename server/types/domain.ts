@@ -1,3 +1,5 @@
+import type { SyllabusSemesterDraft } from '../academics/syllabusSchema';
+
 export const COLLEGE_ID = 'kle-bca-gokak' as const;
 
 export type UserRole = 'STUDENT' | 'TEACHER' | 'ADMIN';
@@ -462,6 +464,26 @@ export interface AcademicSourceInfo {
   syllabusScheme?: string | null;
   academicYear?: string | null;
   notes?: string | null;
+}
+
+export type SyllabusVersionStatus = 'PENDING_REVIEW' | 'PUBLISHED' | 'ARCHIVED' | 'NEEDS_CORRECTION';
+
+export interface SyllabusVersionEntity {
+  id: string;
+  collegeId: typeof COLLEGE_ID;
+  documentId: string;
+  documentVersionId: string;
+  courseId: string;
+  semesterNumber: number;
+  versionNumber: number;
+  status: SyllabusVersionStatus;
+  sourceLanguage: SyllabusSemesterDraft extends never ? never : 'English' | 'Kannada' | 'Hindi' | 'Other' | 'Unknown';
+  semester: SyllabusSemesterDraft;
+  createdBy: string;
+  createdAt: string;
+  publishedBy: string | null;
+  publishedAt: string | null;
+  archivedAt: string | null;
 }
 
 export interface AcademicCourseEntity {
