@@ -7,6 +7,7 @@ import { sensitiveActionLimiter } from '../middleware/rateLimit';
 import { StoredObjectRef } from '../rag/contracts';
 import { processApprovedDocument } from '../rag/ragPipeline';
 import { getRepository } from '../repositories';
+import { DuplicateResourceError } from '../repositories/interfaces';
 import { validatePdfBuffer } from '../security/pdfValidator';
 import { getObjectStorage } from '../storage';
 import { COLLEGE_ID, SyllabusVersionEntity } from '../types/domain';
@@ -806,7 +807,24 @@ documentsRouter.post(
           publishedAt: null,
           archivedAt: null,
         };
-        savedVersions.push(await repo.createSyllabusVersion(version));
+        try {
+          savedVersions.push(await repo.createSyllabusVersion(version));
+        } catch (err) {
+          if (err instanceof DuplicateResourceError) {
+            const refreshed = await repo.listSyllabusVersions({
+              courseId: course.id,
+              semesterNumber: semester.semesterNumber,
+              documentId: document.id,
+            });
+            const sameUpload = refreshed.find((item) => item.documentVersionId === documentVersion.versionId);
+            if (sameUpload) {
+              savedVersions.push(sameUpload);
+              continue;
+            }
+            throw new AppError(409, 'VALIDATION_ERROR', 'Another syllabus version was saved at the same time. Refresh version history and retry this upload.');
+          }
+          throw err;
+        }
       }
 
       await recordAudit({
