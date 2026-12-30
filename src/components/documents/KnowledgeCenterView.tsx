@@ -345,7 +345,7 @@ export function KnowledgeCenterView({
 
   // Dashboard Stats
   const totalEntries = documents.length;
-  const pendingCount = documents.filter((d) => d.approvalStatus === 'PENDING').length;
+  const pendingCount = documents.filter((d) => d.approvalStatus === 'PENDING' && d.documentType !== 'Syllabus').length;
   const approvedCount = documents.filter((d) => d.approvalStatus === 'APPROVED').length;
   const indexedCount = documents.filter((d) => {
     const ver = d.versions.find((v) => v.versionId === d.currentVersionId);
@@ -695,7 +695,7 @@ export function KnowledgeCenterView({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
-                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.some((v) => v.versionId === doc.currentVersionId) && (
+                            {isAdmin && doc.documentType !== 'Syllabus' && doc.approvalStatus === 'PENDING' && doc.versions.some((v) => v.versionId === doc.currentVersionId) && (
                               <>
                                 <button
                                   type="button"
@@ -714,6 +714,16 @@ export function KnowledgeCenterView({
                                   <span>Reject</span>
                                 </button>
                               </>
+                            )}
+                            {isAdmin && doc.documentType === 'Syllabus' && doc.approvalStatus === 'PENDING' && (
+                              <button
+                                type="button"
+                                onClick={() => setActiveTab('syllabus')}
+                                className="inline-flex items-center gap-1 text-[var(--amber)] hover:underline"
+                              >
+                                <UploadCloud className="h-3.5 w-3.5" />
+                                <span>Open Syllabus Manager</span>
+                              </button>
                             )}
                             {isAdmin &&
                               doc.approvalStatus === 'APPROVED' &&
