@@ -641,7 +641,7 @@ async function runTests() {
         );
         assert.equal(validRegistration.status, 202);
         assert.equal(validRegistration.body.data?.verificationRequired, true);
-        assert.match(capturedOtp, /^\\d{6}$/);
+        assert.match(capturedOtp, /^\d{6}$/);
 
         const pendingStudent = await repo.findUserByEmail(studentEmail);
         assert(pendingStudent);
