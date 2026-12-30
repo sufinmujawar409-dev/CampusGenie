@@ -193,6 +193,7 @@ chatRouter.post(
             role: userRole,
             priorMessages,
             userContent: parsed.content,
+            courseId: req.user!.registeredCourseId,
             signal: abortController.signal,
             onToken: (delta) => {
               emittedAnyToken = true;
@@ -283,6 +284,7 @@ chatRouter.post(
         role: userRole,
         priorMessages,
         userContent: parsed.content,
+        courseId: req.user!.registeredCourseId,
       });
 
       const assistantMessage = await repo.createMessage({
