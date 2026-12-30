@@ -34,6 +34,7 @@ import {
   UsageCounterEntity,
   UsageLimitsEntity,
   UserEntity,
+  StudentRosterRecord,
 } from '../types/domain';
 
 export type StorageKind = 'temporary-in-memory' | 'mongodb-atlas';
@@ -68,6 +69,11 @@ export interface CampusGenieRepository {
     patch: Partial<UserEntity>,
     options?: { incrementTokenVersion?: boolean },
   ): Promise<UserEntity | null>;
+
+  // Admin-managed student eligibility roster
+  listStudentRoster(): Promise<StudentRosterRecord[]>;
+  findStudentRosterRecord(collegeStudentId: string): Promise<StudentRosterRecord | null>;
+  saveStudentRosterRecords(records: StudentRosterRecord[]): Promise<number>;
 
   // Atomic one-time Admin bootstrap lock
   hasAdminBootstrapLock(): Promise<boolean>;
