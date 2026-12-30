@@ -41,6 +41,7 @@ export interface UserEntity {
   updatedAt: string;
   lastLoginAt: string | null;
   // Optional student academic registration (strictly separate from browsing filters)
+  collegeStudentId?: string | null;
   registeredCourseId?: string | null;
   registeredSemesterId?: string | null;
   registeredAcademicYear?: string | null;
@@ -57,6 +58,7 @@ export interface UserEntity {
 export type PublicUser = Omit<
   UserEntity,
   | 'passwordHash'
+  | 'collegeStudentId'
   | 'tokenVersion'
   | 'adminPasscodeHash'
   | 'adminPasscodeFingerprint'
