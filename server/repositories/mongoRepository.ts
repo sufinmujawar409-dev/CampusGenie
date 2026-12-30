@@ -279,9 +279,9 @@ export class MongoRepository implements CampusGenieRepository {
   }
 
   async findStudentRosterRecord(collegeStudentId: string): Promise<StudentRosterRecord | null> {
-    const normalizedId = collegeStudentId.trim().toUpperCase();
+    const exactId = collegeStudentId.trim();
     const doc = await this.col<WithStringId<StudentRosterRecord>>('studentRoster').findOne({
-      _id: normalizedId,
+      _id: exactId,
       collegeId: COLLEGE_ID,
     });
     return fromDocId(doc);
@@ -290,12 +290,12 @@ export class MongoRepository implements CampusGenieRepository {
   async saveStudentRosterRecords(records: StudentRosterRecord[]): Promise<number> {
     if (records.length === 0) return 0;
     const operations = records.map((record) => {
-      const normalizedId = record.id.trim().toUpperCase();
+      const exactId = record.id.trim();
       const { id: _id, ...rest } = record;
       return {
         updateOne: {
-          filter: { _id: normalizedId, collegeId: COLLEGE_ID },
-          update: { $set: { ...rest, id: normalizedId, collegeId: COLLEGE_ID } },
+          filter: { _id: exactId, collegeId: COLLEGE_ID },
+          update: { $set: { ...rest, id: exactId, collegeId: COLLEGE_ID } },
           upsert: true,
         },
       };
