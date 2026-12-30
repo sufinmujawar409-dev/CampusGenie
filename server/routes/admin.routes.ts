@@ -83,11 +83,21 @@ adminRouter.put(
     try {
       const parsed = studentRosterImportSchema.parse(req.body);
       const repo = getRepository();
-      const activeCourses = await repo.listAcademicCourses({ status: 'ACTIVE' });
-      const activeCourseIds = new Set(activeCourses.map((course) => course.id));
-      const unknownCourse = parsed.records.find((item) => !activeCourseIds.has(item.courseId.trim()));
-      if (unknownCourse) {
-        sendError(res, 400, 'VALIDATION_ERROR', 'Every roster courseId must match an active course in the Academic Hub.');
+      const course = await repo.findAcademicCourseById(parsed.courseId);
+      const semester = await repo.findAcademicSemesterById(parsed.semesterId);
+      if (!course || course.status !== 'ACTIVE') {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Select an active course from the Academic Hub.');
+        return;
+      }
+      if (!semester || semester.courseId !== course.id) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'The selected semester does not belong to the selected course.');
+        return;
+      }
+      const yearMismatch = parsed.records.find(
+        (item) => item.academicYear.trim().toLowerCase() !== semester.academicYear.trim().toLowerCase(),
+      );
+      if (yearMismatch) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Every row Academic Year must match the selected Academic Hub semester year.');
         return;
       }
       const now = new Date().toISOString();
@@ -95,7 +105,11 @@ adminRouter.put(
         id: item.collegeStudentId.trim(),
         collegeId: COLLEGE_ID,
         fullName: item.fullName.trim(),
-        courseId: item.courseId.trim(),
+        courseId: course.id,
+        semesterId: semester.id,
+        semesterNumber: semester.semesterNumber,
+        email: item.email.trim().toLowerCase(),
+        academicYear: item.academicYear.trim(),
         isEligible: item.isEligible,
         createdAt: now,
         updatedAt: now,
