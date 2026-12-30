@@ -814,7 +814,32 @@ async function main() {
       assert.equal(approvedPdf?.versions[0]?.scanStatus, 'NOT_SCANNED_PREVIEW',
         'Approval must not falsely label the PDF as malware-scanned CLEAN');
       assert.equal(objects.has(officialKey), true, 'Approved PDF must be promoted to approved private storage');
-      console.log('  OK [9A-5]: Admin approved and promoted PDF without malware scanning.');
+      assert.equal(
+        (await api(baseUrl, 'GET', '/documents/doc-pdf-no-scan-required/file', student.token)).status,
+        200,
+        'A student in the assigned course may download an approved current PDF',
+      );
+      assert.equal(
+        (await api(baseUrl, 'GET', '/documents/doc-pdf-no-scan-required/file', bbaStudent.token)).status,
+        404,
+        'A student from another course must not download the PDF',
+      );
+      assert.equal(
+        (await api(baseUrl, 'GET', '/documents/doc-pdf-no-scan-required/file', teacher.token)).status,
+        200,
+        'A teacher assigned to the document course may download the approved PDF',
+      );
+      assert.equal(
+        (await api(baseUrl, 'GET', '/documents/doc-pdf-no-scan-required/file', teacher2.token)).status,
+        404,
+        'A teacher without the course assignment must not download the PDF',
+      );
+      assert.equal(
+        (await api(baseUrl, 'GET', '/documents/doc-pdf-no-scan-required/file', admin.token)).status,
+        200,
+        'Admin may download the approved PDF',
+      );
+      console.log('  OK [9A-5]: Admin approved PDF and private file delivery enforces role/course scope.');
     } finally {
       configureObjectStorageForTest(null);
     }
