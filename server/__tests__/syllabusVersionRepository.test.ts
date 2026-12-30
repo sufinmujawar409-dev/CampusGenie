@@ -54,6 +54,10 @@ async function run() {
   };
 
   await repo.createSyllabusVersion(version);
+  await assert.rejects(
+    repo.createSyllabusVersion({ ...version, id: 'syllabus-version-test-duplicate-id' }),
+    /Syllabus semester version number already exists/,
+  );
   const history = await repo.listSyllabusVersions({
     courseId: version.courseId,
     semesterNumber: 1,
