@@ -630,7 +630,7 @@ authRouter.post('/resend-student-email-otp', sensitiveActionLimiter, async (req:
       sendError(res, 429, 'RATE_LIMITED', 'Please wait 60 seconds between verification code requests.');
       return;
     }
-    const now = new Date().toISOString();
+    const now = new Date(Math.max(Date.now(), new Date(latest.createdAt).getTime() + 1)).toISOString();
     const otp = String(crypto.randomInt(100000, 1000000));
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex');
