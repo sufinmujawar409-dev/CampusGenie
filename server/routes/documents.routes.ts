@@ -14,6 +14,8 @@ import { AppError, MISSING_DOC_MESSAGE, sendError, sendSuccess } from '../utils/
 import { recordAudit } from '../utils/helpers';
 import { toPublicDocument } from '../utils/security';
 import { generateChatReply } from '../ai/chatService';
+import { extractSyllabusFromTextPages } from '../academics/syllabusAiExtractor';
+import { pdfExtractor } from '../rag/pdfExtractor';
 import {
   classifyLegacyDocumentSchema,
   createManualEntrySchema,
@@ -601,6 +603,91 @@ documentsRouter.get(
     try {
       const documents = await getRepository().listDocumentsBySubmitter(req.user!.id);
       sendSuccess(res, { documents: documents.map(toPublicDocument) }, 'Submissions retrieved');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Admin-only syllabus extraction preview. This endpoint does not publish or modify Academic Hub records.
+documentsRouter.post(
+  '/:id/syllabus-extraction-preview',
+  sensitiveActionLimiter,
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const repo = getRepository();
+      const document = await repo.findDocumentById(req.params.id);
+      if (!document || document.collegeId !== COLLEGE_ID) {
+        sendError(res, 404, 'NOT_FOUND', 'Syllabus document not found.');
+        return;
+      }
+      if (document.documentType !== 'Syllabus' || !document.courseId || document.courseId === 'ALL') {
+        sendError(res, 422, 'VALIDATION_ERROR', 'Select a course and upload this file as a Syllabus document before extraction.');
+        return;
+      }
+      if (document.approvalStatus !== 'APPROVED') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'Only an Admin-approved syllabus PDF can be extracted.');
+        return;
+      }
+
+      const course = await repo.findAcademicCourseById(document.courseId);
+      if (!course || course.collegeId !== COLLEGE_ID) {
+        sendError(res, 422, 'VALIDATION_ERROR', 'The syllabus document is not linked to a valid CampusGenie course.');
+        return;
+      }
+      const version = document.versions.find((item) =>
+        item.versionId === document.currentVersionId && item.isCurrentApproved,
+      );
+      if (!version || version.mimeType !== 'application/pdf') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'The current approved PDF version could not be found.');
+        return;
+      }
+
+      const storage = getObjectStorage();
+      const stream = await storage.getObjectStream(version.storageKey);
+      const buffers: Buffer[] = [];
+      let totalBytes = 0;
+      for await (const chunk of stream) {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += buffer.length;
+        if (totalBytes > env.maxPdfBytes) {
+          stream.destroy();
+          throw new AppError(413, 'FILE_NOT_ALLOWED', 'The stored syllabus PDF exceeds the configured size limit.');
+        }
+        buffers.push(buffer);
+      }
+      const pdfBuffer = Buffer.concat(buffers, totalBytes);
+      const extractedPdf = await pdfExtractor.extractTextPages(pdfBuffer);
+      const result = await extractSyllabusFromTextPages({
+        courseCode: course.code,
+        pages: extractedPdf.pages,
+      });
+
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'SYLLABUS_EXTRACTION_PREVIEW_CREATED',
+        targetType: 'DOCUMENT',
+        targetId: document.id,
+        summary: `Generated a non-publishing syllabus extraction preview for ${course.code} from ${extractedPdf.pageCount} PDF pages.`,
+        requestId: req.requestId,
+      });
+
+      sendSuccess(
+        res,
+        {
+          documentId: document.id,
+          documentTitle: document.title,
+          course: { id: course.id, code: course.code, name: course.name },
+          version: { versionId: version.versionId, versionNumber: version.versionNumber, fileName: version.fileName },
+          pageCount: extractedPdf.pageCount,
+          model: result.model,
+          extraction: result.extraction,
+          publicationStatus: 'NOT_PUBLISHED',
+        },
+        'Syllabus extraction preview created. No Academic Hub records were changed.',
+      );
     } catch (err) {
       next(err);
     }
