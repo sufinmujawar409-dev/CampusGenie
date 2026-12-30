@@ -79,6 +79,7 @@ export function KnowledgeCenterView({
         if (!active) return;
         const courses = res.courses ?? [];
         setAcademicCourses(courses);
+        if (role === 'ADMIN' && courses.length > 0) setSyllabusCourseId((current) => courses.some((course) => course.id === current) ? current : courses[0].id);
         if (role === 'TEACHER' && courses.length > 0) setCourseId((current) => courses.some((course) => course.id === current) ? current : courses[0].id);
       })
       .catch(() => { if (active) setAcademicCourses([]); })
