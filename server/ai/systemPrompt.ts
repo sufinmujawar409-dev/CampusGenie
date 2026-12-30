@@ -39,7 +39,7 @@ export function getAuthoritativeSystemPrompt(): string {
 import type { RetrievedPassage } from '../rag/contracts';
 
 function detectResponseLanguage(message: string): 'Hindi' | 'Hinglish' | 'English' {
-  const hindiScriptCount = (message.match(/[\\u0900-\\u097F]/g) ?? []).length;
+  const hindiScriptCount = (message.match(/[\u0900-\u097F]/g) ?? []).length;
   if (hindiScriptCount > 0) return 'Hindi';
 
   const latinWords = message.toLowerCase().match(/[a-z']+/g) ?? [];
