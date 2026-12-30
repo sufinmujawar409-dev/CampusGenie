@@ -309,8 +309,8 @@ async function main() {
       200,
       'Student can read an approved subject in their registered course',
     );
-    const bbaSubjectStudent = await makeUser(repo, 'usr-stu-bba-subject', 'bba-subject@kle.edu', 'STUDENT');
-    await repo.updateUser(bbaSubjectStudent.user.id, { registeredCourseId: bba.id, updatedAt: new Date().toISOString() });
+    const bcomSubjectStudent = await makeUser(repo, 'usr-stu-bcom-subject', 'bcom-subject@kle.edu', 'STUDENT');
+    await repo.updateUser(bcomSubjectStudent.user.id, { registeredCourseId: bcom.id, updatedAt: new Date().toISOString() });
     assert.equal(
       (await api(baseUrl, 'GET', `/academics/subjects/${createdSubjectId}`, bbaSubjectStudent.token)).status,
       404,
