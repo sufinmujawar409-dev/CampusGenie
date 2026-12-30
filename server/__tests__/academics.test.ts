@@ -357,6 +357,62 @@ async function main() {
     assert.equal(profCheck.json?.data.profile.registeredSemesterId, sem1.id);
     console.log('  OK [9]: Student registered course/semester kept separate from browsing.');
 
+    // 9A. Direct document-directory and citation-source access must respect course scope.
+    const scopeNow = new Date().toISOString();
+    const scopedDocs = [
+      { id: 'doc-scope-bca', courseId: bca.id },
+      { id: 'doc-scope-bba', courseId: bba.id },
+      { id: 'doc-scope-bcom', courseId: bcom.id },
+      { id: 'doc-scope-all', courseId: 'ALL' },
+    ];
+    for (const item of scopedDocs) {
+      const versionId = `ver-${item.id}`;
+      await repo.createDocument({
+        id: item.id,
+        collegeId: COLLEGE_ID,
+        title: `Approved ${item.courseId} scope test`,
+        description: 'Course isolation integration test fixture.',
+        documentType: 'Handbook',
+        courseId: item.courseId,
+        sourceType: 'MANUAL',
+        submittedBy: admin.user.id,
+        approvalStatus: 'APPROVED',
+        processingState: 'INDEXED',
+        currentVersionId: versionId,
+        versions: [{
+          versionId,
+          versionNumber: 1,
+          fileName: 'scope-test.txt',
+          mimeType: 'text/plain',
+          fileSizeBytes: 20,
+          checksumSha256: null,
+          storageKey: `private/${item.id}`,
+          submittedBy: admin.user.id,
+          approvalStatus: 'APPROVED',
+          scanStatus: 'CLEAN',
+          processingState: 'INDEXED',
+          reviewedBy: admin.user.id,
+          reviewedAt: scopeNow,
+          rejectionReason: null,
+          isCurrentApproved: true,
+          createdAt: scopeNow,
+        }],
+        createdAt: scopeNow,
+        updatedAt: scopeNow,
+      });
+    }
+    const bcaDirectory = await api(baseUrl, 'GET', '/documents', student.token);
+    const bcaVisibleIds = (bcaDirectory.json?.data.documents ?? []).map((doc: { id: string }) => doc.id);
+    assert.ok(bcaVisibleIds.includes('doc-scope-bca'));
+    assert.ok(bcaVisibleIds.includes('doc-scope-all'));
+    assert.ok(!bcaVisibleIds.includes('doc-scope-bba'));
+    assert.ok(!bcaVisibleIds.includes('doc-scope-bcom'));
+    assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bca', student.token)).status, 200);
+    assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-all', student.token)).status, 200);
+    assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bba', student.token)).status, 404);
+    assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bcom', student.token)).status, 404);
+    console.log('  OK [9A]: BCA direct document listing and source-preview APIs block BBA/BCOM docs.');
+
     // 9B. Legacy document classification is Admin-only and updates document + chunk scope.
     const legacyNow = new Date().toISOString();
     await repo.createDocument({
