@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:security": "tsx server/__tests__/adminSecurity.test.ts"
+    "test:security": "tsx server/__tests__/adminSecurity.test.ts && tsx server/__tests__/academics.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
