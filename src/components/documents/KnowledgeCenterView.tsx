@@ -68,7 +68,12 @@ export function KnowledgeCenterView({
     let active = true;
     setCoursesLoading(true);
     apiClient.get<{ courses: AcademicCourse[] }>('/academics/my-teaching-courses')
-      .then((res) => { if (active) setAcademicCourses(res.courses ?? []); })
+      .then((res) => {
+        if (!active) return;
+        const courses = res.courses ?? [];
+        setAcademicCourses(courses);
+        if (role === 'TEACHER' && courses.length > 0) setCourseId((current) => courses.some((course) => course.id === current) ? current : courses[0].id);
+      })
       .catch(() => { if (active) setAcademicCourses([]); })
       .finally(() => { if (active) setCoursesLoading(false); });
     return () => { active = false; };
@@ -689,7 +694,7 @@ export function KnowledgeCenterView({
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]">Course Access</label>
                 <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="cg-input h-10 w-full px-3 text-xs" disabled={coursesLoading}>
-                  {role === 'ADMIN' && {role === 'ADMIN' && <option value="ALL">All courses / College-wide</option>}}
+                  {role === 'ADMIN' && <option value="ALL">All courses / College-wide</option>}
                   {academicCourses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
                 </select>
                 <p className="mt-1 text-[11px] text-[var(--muted)]">Choose who can use this information. College-wide information is available to all courses.</p>
@@ -873,7 +878,8 @@ export function KnowledgeCenterView({
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
-              className="mt-4 h-9 rounded-lg bg-[var(--accent)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--accent-hover)]"
+              disabled={role === 'TEACHER' && (coursesLoading || !academicCourses.some((course) => course.id === courseId))}
+              className="mt-4 h-9 rounded-lg bg-[var(--accent)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               Browse PDF
             </button>
