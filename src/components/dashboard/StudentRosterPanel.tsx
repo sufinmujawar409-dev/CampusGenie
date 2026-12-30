@@ -305,6 +305,14 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
 
   const prepareImport = async (file?: File) => {
     if (!file || !selectedSemester) return;
+    if (!file.name.toLowerCase().endsWith('.csv') && !file.name.toLowerCase().endsWith('.xlsx')) {
+      setMessage({ ok: false, text: 'Choose an .xlsx Excel file or a .csv file.' });
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setMessage({ ok: false, text: 'Roster file must be 10 MB or smaller.' });
+      return;
+    }
     setBusy(true);
     setMessage(null);
     setPreviewRows(null);
@@ -312,6 +320,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
       const rows = file.name.toLowerCase().endsWith('.csv')
         ? parseCsv(await file.text(), selectedSemester)
         : await parseXlsx(file, selectedSemester);
+      if (rows.length > 1000) throw new Error('A single import can contain at most 1,000 student rows.');
       setPreviewRows(rows);
       setSelectedFileName(file.name);
       setMessage({ ok: true, text: `Preview ready: ${rows.length} row(s), ${rows.filter((row) => row.errors.length === 0).length} valid and ${rows.filter((row) => row.errors.length > 0).length} needing correction.` });
