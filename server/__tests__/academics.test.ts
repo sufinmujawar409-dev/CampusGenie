@@ -185,6 +185,36 @@ async function main() {
       [bca.id],
       'Teacher should receive only courses assigned by Admin',
     );
+    const teacherResearch = await api(baseUrl, 'GET', '/academics/research-sources', teacher.token);
+    assert.equal(teacherResearch.status, 200);
+    assert.ok(
+      teacherResearch.json?.data.sources.every((source: { courseCode: string }) => source.courseCode === 'BCA'),
+      'Teacher research source listing must contain only assigned course sources',
+    );
+    assert.equal(
+      (await api(baseUrl, 'GET', '/academics/research-sources?courseCode=BCOM', teacher.token)).status,
+      403,
+      'Teacher must not query research sources for an unassigned course',
+    );
+    assert.equal(
+      (await api(baseUrl, 'POST', '/academics/research-sources', teacher.token, {
+        courseCode: 'BCOM',
+        semesterRange: 'Sem 1',
+        syllabusScheme: 'RCU-SEP-UG-2024',
+        academicYear: '2026-27',
+        sourceTitle: 'Unauthorized B.Com source',
+        officialUrl: 'https://rcub.ac.in',
+        retrievalDate: '2026-12-29',
+        verificationStatus: 'PRELIMINARY_RESEARCH',
+      })).status,
+      403,
+      'Teacher must not submit research sources for an unassigned course',
+    );
+    assert.deepEqual(
+      (await api(baseUrl, 'GET', '/academics/research-sources', teacher2.token)).json?.data.sources,
+      [],
+      'Teacher without assignments must not see course research sources',
+    );
     const studentCourses = await api(baseUrl, 'GET', '/academics/courses', student.token);
     assert.deepEqual(
       studentCourses.json?.data.courses.map((course: { id: string }) => course.id),
