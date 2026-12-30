@@ -305,11 +305,14 @@ export const adminCreateUserSchema = z
 
 export const studentRosterImportSchema = z
   .object({
+    courseId: z.string().trim().min(2).max(120),
+    semesterId: z.string().trim().min(2).max(120),
     records: z.array(
       z.object({
         collegeStudentId: z.string().trim().min(2).max(40).regex(/^[A-Za-z0-9._/-]+$/),
         fullName: z.string().trim().min(2).max(80),
-        courseId: z.string().trim().min(2).max(120),
+        email: z.string().trim().email().max(160),
+        academicYear: z.string().trim().min(4).max(30),
         isEligible: z.boolean().default(true),
       }).strict(),
     ).min(1).max(1000),
