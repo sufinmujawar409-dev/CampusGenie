@@ -35,6 +35,7 @@ import {
   UsageCounterEntity,
   UsageLimitsEntity,
   UserEntity,
+  StudentRosterRecord,
 } from '../types/domain';
 import { CampusGenieRepository, DuplicateResourceError } from './interfaces';
 
@@ -47,6 +48,7 @@ export class MemoryRepository implements CampusGenieRepository {
   readonly storageKind = 'temporary-in-memory' as const;
 
   private users = new Map<string, UserEntity>();
+  private studentRoster = new Map<string, StudentRosterRecord>();
   private adminBootstrapLockOwner: string | null = null;
   private adminBootstrapPermanentlyDisabled = false;
   private adminSetupTokens = new Map<string, AdminSetupTokenEntity>();
@@ -193,6 +195,27 @@ export class MemoryRepository implements CampusGenieRepository {
     };
     this.users.set(id, updated);
     return { ...updated };
+  }
+
+  async listStudentRoster(): Promise<StudentRosterRecord[]> {
+    return Array.from(this.studentRoster.values()).map((record) => ({ ...record }));
+  }
+
+  async findStudentRosterRecord(collegeStudentId: string): Promise<StudentRosterRecord | null> {
+    const record = this.studentRoster.get(collegeStudentId.trim().toUpperCase());
+    return record ? { ...record } : null;
+  }
+
+  async saveStudentRosterRecords(records: StudentRosterRecord[]): Promise<number> {
+    for (const record of records) {
+      const normalizedId = record.id.trim().toUpperCase();
+      this.studentRoster.set(normalizedId, {
+        ...record,
+        id: normalizedId,
+        collegeId: COLLEGE_ID,
+      });
+    }
+    return records.length;
   }
 
   // Atomic Admin bootstrap lock
