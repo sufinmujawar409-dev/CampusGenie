@@ -92,7 +92,7 @@ adminRouter.put(
       }
       const now = new Date().toISOString();
       const records = parsed.records.map((item) => ({
-        id: item.collegeStudentId.trim().toUpperCase(),
+        id: item.collegeStudentId.trim(),
         collegeId: COLLEGE_ID,
         fullName: item.fullName.trim(),
         courseId: item.courseId.trim(),
