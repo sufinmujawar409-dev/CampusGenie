@@ -67,7 +67,7 @@ export function KnowledgeCenterView({
     if (!isAuthenticated || !isTeacherOrAdmin) return;
     let active = true;
     setCoursesLoading(true);
-    apiClient.get<{ courses: AcademicCourse[] }>('/academics/courses')
+    apiClient.get<{ courses: AcademicCourse[] }>('/academics/my-teaching-courses')
       .then((res) => { if (active) setAcademicCourses(res.courses ?? []); })
       .catch(() => { if (active) setAcademicCourses([]); })
       .finally(() => { if (active) setCoursesLoading(false); });
@@ -639,6 +639,7 @@ export function KnowledgeCenterView({
       {/* TAB 2: MANUAL ENTRY FORM (17 Categories + Source Verification) */}
       {activeTab === 'manual' && isTeacherOrAdmin && (
         <div className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-sm)]">
+          {role === 'TEACHER' && academicCourses.length === 0 && !coursesLoading && <p className="mb-4 rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">No courses have been assigned to your teacher account yet. Ask an Admin to assign your courses before submitting knowledge.</p>}
           <div className="border-b border-[var(--line)] pb-4">
             <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
               Contribute Verified Manual Knowledge Entry
@@ -688,7 +689,7 @@ export function KnowledgeCenterView({
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]">Course Access</label>
                 <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="cg-input h-10 w-full px-3 text-xs" disabled={coursesLoading}>
-                  <option value="ALL">All courses / College-wide</option>
+                  {role === 'ADMIN' && {role === 'ADMIN' && <option value="ALL">All courses / College-wide</option>}}
                   {academicCourses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
                 </select>
                 <p className="mt-1 text-[11px] text-[var(--muted)]">Choose who can use this information. College-wide information is available to all courses.</p>
@@ -803,7 +804,7 @@ export function KnowledgeCenterView({
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
-                disabled={submittingManual}
+                disabled={submittingManual || (role === 'TEACHER' && !academicCourses.some((course) => course.id === courseId))}
                 className="cg-btn cg-btn-solid h-10 px-6 text-[13.5px] font-semibold disabled:opacity-50"
               >
                 {submittingManual ? 'Submitting entry…' : 'Submit Manual Entry for Approval'}
@@ -816,6 +817,7 @@ export function KnowledgeCenterView({
       {/* TAB 3: OFFICIAL PDF UPLOAD */}
       {activeTab === 'pdf' && isTeacherOrAdmin && (
         <div className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-6 shadow-[var(--shadow-sm)]">
+          {role === 'TEACHER' && academicCourses.length === 0 && !coursesLoading && <p className="mb-4 rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">No courses have been assigned to your teacher account yet. Ask an Admin to assign your courses before uploading course documents.</p>}
           <div className="border-b border-[var(--line)] pb-4">
             <h2 className="font-display text-xl font-semibold text-[var(--ink)]">
               Upload Official College PDF
