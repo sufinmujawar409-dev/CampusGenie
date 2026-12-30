@@ -632,6 +632,7 @@ async function runTests() {
       const originalEmailProvider = env.emailDeliveryProvider;
       const originalSmtp = { ...env.smtp };
       let capturedOtp = '';
+      let verifiedStudentToken = '';
       try {
         env.emailDeliveryProvider = 'smtp';
         env.smtp.host = 'smtp.test.invalid';
@@ -714,6 +715,7 @@ async function runTests() {
         assert.equal(verifiedStudent.status, 200);
         assert.equal(verifiedStudent.body.data?.user.role, 'STUDENT');
         assert.equal(verifiedStudent.body.data?.user.accountStatus, 'ACTIVE');
+        verifiedStudentToken = verifiedStudent.body.data!.token;
         const activatedStudent = await repo.findUserByEmail(studentEmail);
         assert(activatedStudent?.emailVerifiedAt);
         assert.equal(activatedStudent?.accountStatus, 'ACTIVE');
@@ -786,7 +788,7 @@ async function runTests() {
       teacherToken = teaLogin.body.data!.token;
 
       // Student & Teacher must not read Admin roster/account governance data.
-      for (const tok of [teacherToken, verifiedStudent.body.data!.token]) {
+      for (const tok of [teacherToken, verifiedStudentToken]) {
         const usersBlocked = await reqJson(
           baseUrl,
           '/admin/users',
