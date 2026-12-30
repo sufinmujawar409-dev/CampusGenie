@@ -61,7 +61,11 @@ export function KnowledgeCenterView({
   const [historyDoc, setHistoryDoc] = useState<DocumentRecord | null>(null);
   const [academicCourses, setAcademicCourses] = useState<AcademicCourse[]>([]);
   const [courseId, setCourseId] = useState('ALL');
-  const [coursesLoading, setCoursesLoading] = useState(false);\n  const [syllabusCourseId, setSyllabusCourseId] = useState('');\n  const [syllabusBusy, setSyllabusBusy] = useState(false);\n  const [syllabusResults, setSyllabusResults] = useState<Array<{ fileName: string; documentId?: string; pageCount?: number; semesters?: Array<{ semesterNumber: number; semesterName: string | null; subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }> }>; error?: string }>>([]);\n  const syllabusInputRef = useRef<HTMLInputElement | null>(null);
+  const [coursesLoading, setCoursesLoading] = useState(false);
+  const [syllabusCourseId, setSyllabusCourseId] = useState('');
+  const [syllabusBusy, setSyllabusBusy] = useState(false);
+  const [syllabusResults, setSyllabusResults] = useState<Array<{ fileName: string; documentId?: string; pageCount?: number; semesters?: Array<{ semesterNumber: number; semesterName: string | null; subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }> }>; error?: string }>>([]);
+  const syllabusInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAdmin = role === 'ADMIN';
   const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
