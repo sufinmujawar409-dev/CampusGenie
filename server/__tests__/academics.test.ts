@@ -165,6 +165,26 @@ async function main() {
       'Teacher must not change their own course assignments',
     );
     console.log('  OK [5B]: Admin-only teacher course assignment and teacher scope verified.');
+    const allowedManual = await api(baseUrl, 'POST', '/documents/manual', teacher.token, {
+      category: 'College Profile',
+      courseId: bca.id,
+      title: 'BCA course information',
+      description: 'Verified BCA course information for testing.',
+      sourceTitle: 'Official BCA handbook',
+      sourceTypeRef: 'College handbook',
+    });
+    assert.equal(allowedManual.status, 201, 'Teacher should submit knowledge for an assigned course');
+    const blockedManual = await api(baseUrl, 'POST', '/documents/manual', teacher.token, {
+      category: 'College Profile',
+      courseId: bcom.id,
+      title: 'BCOM course information',
+      description: 'Verified BCOM course information for testing.',
+      sourceTitle: 'Official BCOM handbook',
+      sourceTypeRef: 'College handbook',
+    });
+    assert.equal(blockedManual.status, 403, 'Teacher must not submit knowledge for an unassigned course');
+    console.log('  OK [5C]: Teacher manual knowledge submissions enforce assigned course scope.');
+
 
 
     // 6. Semester CRUD & duplicate prevention
