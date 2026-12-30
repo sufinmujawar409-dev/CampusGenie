@@ -302,6 +302,17 @@ async function main() {
       },
     );
     assert.equal(sub1Res.status, 201);
+    const createdSubjectId = sub1Res.json?.data.subject.id;
+    assert.equal(
+      (await api(baseUrl, 'GET', `/academics/subjects/${createdSubjectId}`, student.token)).status,
+      200,
+      'Student can read an approved subject in their registered course',
+    );
+    assert.equal(
+      (await api(baseUrl, 'GET', `/academics/subjects/${createdSubjectId}`, bbaStudent.token)).status,
+      404,
+      'Student cannot read another course subject by its direct ID',
+    );
 
     const dupSubName = await api(
       baseUrl,
@@ -381,7 +392,22 @@ async function main() {
     assert.equal(stuSubsAfter.json?.data.subjects.length, 2);
     console.log('  OK [8]: Teacher submission approval, rejection, isolation & publishing verified.');
 
+    // Student course membership is provisioned by the verified roster/Admin, not self-selected.
+    await repo.updateUser(student.user.id, { registeredCourseId: bca.id, updatedAt: new Date().toISOString() });
+
     // 9. Student registered profile vs separate browsing
+    assert.equal(
+      (await api(baseUrl, 'PATCH', '/academics/my-profile', student.token, {
+        registeredCourseId: bcom.id,
+      })).status,
+      403,
+      'Student must not switch their registered course to another active course',
+    );
+    assert.equal(
+      (await api(baseUrl, 'GET', `/academics/courses/${bcom.id}/semesters`, student.token)).status,
+      404,
+      'Student must not browse another course semesters by changing the URL',
+    );
     assert.equal(
       (await api(baseUrl, 'PATCH', '/academics/my-profile', student.token, {
         registeredCourseId: bca.id,
