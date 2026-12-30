@@ -606,6 +606,16 @@ adminRouter.post(
         return;
       }
 
+      if (doc.documentType === 'Syllabus') {
+        sendError(
+          res,
+          409,
+          'VALIDATION_ERROR',
+          'Official syllabus PDFs must go through AI extraction and semester review. Generic document approval and RAG indexing are disabled for syllabus uploads.',
+        );
+        return;
+      }
+
       if (doc.processingState === 'RETIRED' || currentVersion.processingState === 'RETIRED') {
         sendError(res, 409, 'FILE_NOT_ALLOWED', 'Retired document versions cannot be approved.');
         return;
