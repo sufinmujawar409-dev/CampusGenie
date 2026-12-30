@@ -32,7 +32,8 @@ export interface AuthContextValue {
     expectedRole?: 'STUDENT' | 'TEACHER' | 'ADMIN',
   ) => Promise<PublicUser>;
   acceptSession: (token: string) => Promise<PublicUser>;
-  register: (name: string, email: string, password: string) => Promise<PublicUser>;
+  register: (name: string, email: string, password: string, collegeStudentId: string, courseCode: 'BCA' | 'BBA' | 'BCOM') => Promise<{ verificationRequired: boolean; emailHint: string | null }>;
+  verifyStudentEmail: (email: string, otp: string) => Promise<PublicUser>;
   logout: () => Promise<void>;
   refresh: () => Promise<PublicUser | null>;
   verifyMe: () => Promise<PublicUser | null>;
@@ -435,44 +436,27 @@ export function AuthProvider({ children, client = apiClient }: AuthProviderProps
   );
 
   const register = useCallback(
-    async (name: string, email: string, password: string): Promise<PublicUser> => {
-      const epoch = ++authEpochRef.current;
-      clearRefreshTimer();
-      setSessionError(null);
-      setStatus('verifying');
-
-      try {
-        // Strictly send ONLY name, email, password; server assigns STUDENT role
-        const result = await client.post<AuthTokenPayload>(
-          '/auth/register',
-          { name: name.trim(), email: email.trim(), password },
-          { skipAuth: true },
-        );
-
-        if (!isCompactJwt(result?.token)) {
-          throw new ApiError(500, 'SERVER_ERROR', 'Server did not return a valid session token.');
-        }
-
-        const verifiedUser = await verifyWithToken(result.token);
-        if (epoch !== authEpochRef.current) {
-          throw new ApiError(0, 'ABORTED', 'Authentication state changed during registration.');
-        }
-
-        tokenRef.current = result.token;
-        writeStoredSessionToken(result.token);
-        setUser(verifiedUser);
-        setStatus('authenticated');
-        setSessionError(null);
-        scheduleProactiveRefreshRef.current(result.token);
-        return verifiedUser;
-      } catch (err) {
-        if (epoch === authEpochRef.current) {
-          clearSessionState(null, true);
-        }
-        throw err;
-      }
+    async (name: string, email: string, password: string, collegeStudentId: string, courseCode: 'BCA' | 'BBA' | 'BCOM'): Promise<{ verificationRequired: boolean; emailHint: string | null }> => {
+      const result = await client.post<{ verificationRequired: boolean; emailHint: string | null }>(
+        '/auth/register',
+        { name: name.trim(), email: email.trim(), password, collegeStudentId: collegeStudentId.trim(), courseCode },
+        { skipAuth: true },
+      );
+      return result;
     },
-    [clearRefreshTimer, clearSessionState, client, verifyWithToken],
+    [client],
+  );
+
+  const verifyStudentEmail = useCallback(
+    async (email: string, otp: string): Promise<PublicUser> => {
+      const result = await client.post<AuthTokenPayload>(
+        '/auth/verify-student-email',
+        { email: email.trim(), otp: otp.trim() },
+        { skipAuth: true },
+      );
+      return acceptSession(result.token);
+    },
+    [acceptSession, client],
   );
 
   const logout = useCallback(async (): Promise<void> => {
@@ -553,6 +537,7 @@ export function AuthProvider({ children, client = apiClient }: AuthProviderProps
       login,
       acceptSession,
       register,
+      verifyStudentEmail,
       logout,
       refresh,
       verifyMe,
@@ -568,6 +553,7 @@ export function AuthProvider({ children, client = apiClient }: AuthProviderProps
       logout,
       refresh,
       register,
+      verifyStudentEmail,
       resetPassword,
       sessionError,
       status,
