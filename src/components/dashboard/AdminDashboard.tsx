@@ -727,7 +727,7 @@ export function AdminDashboard({
                   College Document Approval Queue
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--muted)]">
-                  Official documents only · Clean ClamAV scan required before promotion
+                  Official documents only · Admin approval and structural PDF validation before promotion
                 </p>
               </div>
               <button
