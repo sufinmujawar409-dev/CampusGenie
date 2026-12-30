@@ -114,6 +114,9 @@ interface AdminSetupTokenDoc {
   expiresAt: Date;
   verifiedAt: string | null;
   usedAt: string | null;
+  failedAttempts?: number;
+  resendCount?: number;
+  lastSentAt?: string | null;
 }
 
 interface ExportJobDoc {
@@ -360,6 +363,9 @@ export class MongoRepository implements CampusGenieRepository {
       expiresAt: new Date(record.expiresAt),
       verifiedAt: record.verifiedAt,
       usedAt: record.usedAt,
+      failedAttempts: record.failedAttempts ?? 0,
+      resendCount: record.resendCount ?? 0,
+      lastSentAt: record.lastSentAt ?? record.createdAt,
     };
     await this.col<AdminSetupTokenDoc>('adminSetupTokens').insertOne(doc);
   }
@@ -378,6 +384,24 @@ export class MongoRepository implements CampusGenieRepository {
       verifiedAt: doc.verifiedAt,
       usedAt: doc.usedAt,
     };
+  }
+
+  async findLatestStudentEmailOtp(email: string): Promise<AdminSetupTokenEntity | null> {
+    const doc = await this.col<AdminSetupTokenDoc>('adminSetupTokens').findOne(
+      { purpose: 'STUDENT_EMAIL_VERIFY', email: email.trim().toLowerCase(), usedAt: null },
+      { sort: { createdAt: -1 } },
+    );
+    if (!doc) return null;
+    return { tokenHash: doc._id, purpose: doc.purpose, email: doc.email, userId: doc.userId, invitedBy: doc.invitedBy, createdAt: doc.createdAt, expiresAt: doc.expiresAt.toISOString(), verifiedAt: doc.verifiedAt, usedAt: doc.usedAt, failedAttempts: doc.failedAttempts ?? 0, resendCount: doc.resendCount ?? 0, lastSentAt: doc.lastSentAt ?? doc.createdAt };
+  }
+
+  async incrementStudentEmailOtpAttempts(hash: string, maxAttempts: number): Promise<number | null> {
+    const doc = await this.col<AdminSetupTokenDoc>('adminSetupTokens').findOneAndUpdate(
+      { _id: hash, purpose: 'STUDENT_EMAIL_VERIFY', usedAt: null, expiresAt: { $gt: new Date() }, failedAttempts: { $lt: maxAttempts } },
+      { $inc: { failedAttempts: 1 } },
+      { returnDocument: 'after' },
+    );
+    return doc ? (doc.failedAttempts ?? 0) : null;
   }
 
   async markAdminSetupTokenVerified(
