@@ -1,7 +1,6 @@
 import crypto from 'crypto';
 import dns from 'dns/promises';
 import net from 'net';
-import { isProhibitedScannerIp } from '../config/env';
 
 export const ALLOWED_OFFICIAL_HOSTS = ['rcub.ac.in', 'klebcagokak.com'] as const;
 const MAX_REDIRECTS = 3;
@@ -10,6 +9,26 @@ const MAX_HTML_BYTES = 2 * 1024 * 1024; // 2 MB cap
 const ROBOTS_CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 const MIN_HOST_DELAY_MS = 1_000; // gentle rate limit per host
 const USER_AGENT = 'CampusGenieResearchMonitor/1.0 (+official-source-verification)';
+
+const PROHIBITED_HOST_NAMES = new Set([
+  '0.0.0.0', '::', 'metadata', 'metadata.goog', 'metadata.google.internal', 'instance-data',
+]);
+
+function isProhibitedScannerIp(ipRaw: string): boolean {
+  const normalized = ipRaw.trim().toLowerCase().replace(/^\\[|\\]$/g, '');
+  if (!normalized || PROHIBITED_HOST_NAMES.has(normalized)) return true;
+  const ipv4Candidate = normalized.startsWith('::ffff:') ? normalized.slice(7) : normalized;
+  if (net.isIPv4(ipv4Candidate)) {
+    const parts = ipv4Candidate.split('.').map(Number);
+    if (parts[0] === 0 || (parts[0] === 169 && parts[1] === 254)) return true;
+  }
+  if (net.isIPv6(normalized)) {
+    if (normalized === '::' || normalized === '0:0:0:0:0:0:0:0') return true;
+    if (/^fe[89ab][0-9a-f]:/i.test(normalized)) return true;
+    if (normalized.startsWith('::ffff:a9fe:') || normalized.startsWith('::ffff:0:')) return true;
+  }
+  return false;
+}
 
 export interface SafeFetchRequest {
   url: string;
