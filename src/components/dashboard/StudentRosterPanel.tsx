@@ -255,6 +255,8 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
   const [semesterId, setSemesterId] = useState('');
   const [semesters, setSemesters] = useState<AcademicSemester[]>([]);
   const [loadingSemesters, setLoadingSemesters] = useState(false);
+  const [semesterAcademicYear, setSemesterAcademicYear] = useState('2026-27');
+  const [creatingSemesters, setCreatingSemesters] = useState(false);
   const [busy, setBusy] = useState(false);
   const [previewRows, setPreviewRows] = useState<ImportRow[] | null>(null);
   const [selectedFileName, setSelectedFileName] = useState('');
@@ -302,6 +304,36 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
       .finally(() => { if (!cancelled) setLoadingSemesters(false); });
     return () => { cancelled = true; };
   }, [courseId, enabled]);
+
+  const createMissingSemesters = async () => {
+    if (!courseId || creatingSemesters || !/^\\d{4}-\\d{2}$/.test(semesterAcademicYear.trim())) {
+      setMessage({ ok: false, text: 'Select a course and enter the academic year in YYYY-YY format.' });
+      return;
+    }
+    setCreatingSemesters(true);
+    setMessage(null);
+    try {
+      const existingNumbers = new Set(semesters.map((semester) => semester.semesterNumber));
+      for (let number = 1; number <= 6; number += 1) {
+        if (existingNumbers.has(number)) continue;
+        await apiClient.post(`/academics/courses/${encodeURIComponent(courseId)}/semesters`, {
+          semesterNumber: number,
+          name: `Semester ${number}`,
+          academicYear: semesterAcademicYear.trim(),
+          syllabusScheme: 'RCU-SEP-UG-2024',
+          publicationStatus: 'DRAFT',
+          verificationStatus: 'NOT_YET_VERIFIED',
+        });
+      }
+      const refreshed = await apiClient.get<{ semesters: AcademicSemester[] }>(`/academics/courses/${encodeURIComponent(courseId)}/semesters`);
+      setSemesters(refreshed.semesters ?? []);
+      setMessage({ ok: true, text: 'Semester records 1–6 are ready for Admin roster imports. They remain DRAFT until officially verified.' });
+    } catch (error) {
+      setMessage({ ok: false, text: error instanceof ApiError ? error.message : 'Could not create the semester records.' });
+    } finally {
+      setCreatingSemesters(false);
+    }
+  };
 
   const prepareImport = async (file?: File) => {
     if (!file || !selectedSemester) return;
@@ -408,7 +440,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
           <label className="text-xs text-[var(--ink-secondary)]">1. Select Course
             <select value={courseId} onChange={(event) => setCourseId(event.target.value)} className="cg-input mt-1 h-10 w-full px-3">
               <option value="">Choose course</option>
-              {courses.filter((course) => String(course.status).toUpperCase() === 'ACTIVE').map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
+              {courses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name} ({String(course.status).toUpperCase()})</option>)}
             </select>
           </label>
           <label className="text-xs text-[var(--ink-secondary)]">2. Select Semester
@@ -418,12 +450,13 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
             </select>
           </label>
         </div>
+        {courseId && semesters.length < 6 && <div className="mt-3 rounded-lg border border-[var(--line)] p-3"><p className="text-xs font-semibold text-[var(--ink)]">Missing semester records?</p><p className="mt-1 text-[11px] text-[var(--muted)]">Create any missing Semester 1–6 records for this course. They will stay DRAFT until verified; this does not publish syllabus content.</p><div className="mt-2 flex flex-wrap items-center gap-2"><input aria-label="Academic year for semester records" value={semesterAcademicYear} onChange={(event) => setSemesterAcademicYear(event.target.value)} placeholder="2026-27" className="cg-input h-9 w-32 px-2 text-xs" /><button type="button" disabled={creatingSemesters || loadingSemesters} onClick={() => void createMissingSemesters()} className="cg-button-secondary px-3 py-2 text-xs disabled:opacity-50">{creatingSemesters ? 'Creating…' : 'Create missing Semesters 1–6'}</button></div></div>}
         <div className="mt-4 rounded-lg border border-[var(--line)] p-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><p className="text-xs font-semibold text-[var(--ink)]">3. Upload Excel or CSV</p><p className="mt-1 text-[11px] text-[var(--muted)]">Required columns: Student Name, Registration Number, Semester, Email, Academic Year. Do not add Course; it is assigned above.</p></div>
             <div className="flex gap-2">
-              <button type="button" disabled={!selectedSemester || busy} onClick={() => downloadTemplate('xlsx')} className="cg-button-secondary px-3 py-2 text-xs disabled:opacity-50">Excel template</button>
-              <button type="button" disabled={!selectedSemester || busy} onClick={() => downloadTemplate('csv')} className="cg-button-secondary px-3 py-2 text-xs disabled:opacity-50">CSV template</button>
+              <button type="button" disabled={busy} onClick={() => downloadTemplate('xlsx')} className="cg-button-secondary px-3 py-2 text-xs disabled:opacity-50">Excel template</button>
+              <button type="button" disabled={busy} onClick={() => downloadTemplate('csv')} className="cg-button-secondary px-3 py-2 text-xs disabled:opacity-50">CSV template</button>
             </div>
           </div>
           <input ref={fileRef} type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" disabled={!selectedSemester || busy} onChange={(event) => void prepareImport(event.target.files?.[0])} className="mt-3 max-w-full text-xs text-[var(--ink-secondary)]" />
