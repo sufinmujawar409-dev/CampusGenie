@@ -1211,8 +1211,13 @@ export class MemoryRepository implements CampusGenieRepository {
   }
 
   async createSyllabusVersion(version: SyllabusVersionEntity): Promise<SyllabusVersionEntity> {
-    if (this.syllabusVersions.has(version.id)) {
-      throw new DuplicateResourceError('Syllabus version record already exists.');
+    if (this.syllabusVersions.has(version.id) || Array.from(this.syllabusVersions.values()).some((existing) =>
+      existing.collegeId === version.collegeId &&
+      existing.courseId === version.courseId &&
+      existing.semesterNumber === version.semesterNumber &&
+      existing.versionNumber === version.versionNumber,
+    )) {
+      throw new DuplicateResourceError('Syllabus semester version number already exists.');
     }
     const copy = { ...version, semester: JSON.parse(JSON.stringify(version.semester)) as SyllabusVersionEntity['semester'] };
     this.syllabusVersions.set(version.id, copy);
