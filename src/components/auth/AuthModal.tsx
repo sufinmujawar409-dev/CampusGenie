@@ -97,9 +97,7 @@ export function AuthModal({
 
   const [tab, setTab] = useState<AuthTab>(initialTab);
   const [loginRole, setLoginRole] = useState<LoginRoleTab>('STUDENT');
-  const [name, setName] = useState('');
   const [collegeStudentId, setCollegeStudentId] = useState('');
-  const [courseCode, setCourseCode] = useState<'BCA' | 'BBA' | 'BCOM'>('BCA');
   const [studentOtp, setStudentOtp] = useState('');
   const [verificationPending, setVerificationPending] = useState(false);
   const [email, setEmail] = useState('');
@@ -130,9 +128,7 @@ export function AuthModal({
     if (!open) return;
     setTab(initialTab);
     setLoginRole('STUDENT');
-    setName('');
     setCollegeStudentId('');
-    setCourseCode('BCA');
     setStudentOtp('');
     setVerificationPending(false);
     setEmail('');
@@ -196,7 +192,6 @@ export function AuthModal({
     clearSessionError();
 
     const trimmedEmail = email.trim().toLowerCase();
-    const trimmedName = name.trim();
 
     if (tab === 'login') {
       if (!EMAIL_PATTERN.test(trimmedEmail)) {
@@ -252,17 +247,12 @@ export function AuthModal({
           const verifiedUser = await verifyStudentEmail(trimmedEmail, studentOtp);
           setPassword('');
           setStudentOtp('');
-          setName('');
           setCollegeStudentId('');
           setVerificationPending(false);
           setShowPassword(false);
           onNotify(`Student account activated for ${verifiedUser.name}.`);
           if (onAuthSuccess) onAuthSuccess(verifiedUser);
           else onClose();
-          return;
-        }
-        if (trimmedName.length < 2 || trimmedName.length > 80) {
-          setErrorMessage('Full name must be between 2 and 80 characters.');
           return;
         }
         if (!EMAIL_PATTERN.test(trimmedEmail) || trimmedEmail.length > 160) {
@@ -277,7 +267,7 @@ export function AuthModal({
           setErrorMessage('Password must be between 8 and 128 characters.');
           return;
         }
-        const result = await register(trimmedName, trimmedEmail, password, collegeStudentId, courseCode);
+        const result = await register(trimmedEmail, password, collegeStudentId);
         setVerificationPending(result.verificationRequired);
         setSuccessMessage('A 6-digit verification code has been sent to your email. Enter it below to activate your account.');
         setPassword('');
@@ -577,18 +567,8 @@ export function AuthModal({
               {tab === 'register' && !verificationPending && (
                 <>
                   <div>
-                    <label htmlFor="auth-name" className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]">Full name</label>
-                    <input id="auth-name" type="text" required minLength={2} maxLength={80} disabled={isBusy} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your full name" className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 px-3.5 text-[13.5px] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none disabled:opacity-60" />
-                  </div>
-                  <div>
                     <label htmlFor="auth-college-id" className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]">College ID / Roll number</label>
                     <input id="auth-college-id" type="text" required maxLength={40} disabled={isBusy} value={collegeStudentId} onChange={(e) => setCollegeStudentId(e.target.value)} placeholder="Enter your college ID" className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 px-3.5 text-[13.5px] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none disabled:opacity-60" />
-                  </div>
-                  <div>
-                    <label htmlFor="auth-course" className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]">Your course</label>
-                    <select id="auth-course" required disabled={isBusy} value={courseCode} onChange={(e) => setCourseCode(e.target.value as 'BCA' | 'BBA' | 'BCOM')} className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 px-3.5 text-[13.5px] text-white focus:border-[#f59e0b]/75 focus:outline-none">
-                      <option value="BCA">BCA</option><option value="BBA">BBA</option><option value="BCOM">B.Com</option>
-                    </select>
                   </div>
                 </>
               )}
