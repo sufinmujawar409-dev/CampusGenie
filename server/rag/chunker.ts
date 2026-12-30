@@ -140,7 +140,7 @@ export class StandardChunkingService implements ChunkingService {
       versionNumber: params.versionNumber,
       documentTitle: params.documentTitle,
       documentType: params.documentType,
-      courseId: params.courseId || 'ALL',
+      courseId: params.courseId || 'UNASSIGNED',
       sourceType: params.sourceType,
       pageNumber: draft.pageNumber,
       sectionTitle: draft.sectionTitle,
