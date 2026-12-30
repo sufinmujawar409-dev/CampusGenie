@@ -28,6 +28,7 @@ export interface PublicUser {
   createdAt: string;
   updatedAt: string;
   lastLoginAt: string | null;
+  registeredCourseId?: string | null;
 }
 
 export interface ApiSuccessEnvelope<T> {
