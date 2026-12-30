@@ -931,6 +931,15 @@ adminRouter.post(
         sendError(res, 404, 'NOT_FOUND', 'Document not found.');
         return;
       }
+      if (doc.documentType === 'Syllabus') {
+        sendError(
+          res,
+          409,
+          'VALIDATION_ERROR',
+          'Syllabus PDFs are indexed only through the dedicated syllabus publication workflow.',
+        );
+        return;
+      }
       const currentVersion = doc.versions.find((v) => v.versionId === doc.currentVersionId);
       if (!currentVersion || doc.approvalStatus !== 'APPROVED' || !currentVersion.isCurrentApproved) {
         sendError(
