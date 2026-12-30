@@ -693,7 +693,7 @@ export class MemoryRepository implements CampusGenieRepository {
 
     if (
       ver.approvalStatus !== 'PENDING' ||
-      ver.scanStatus !== 'CLEAN' ||
+      !(ver.scanStatus === 'CLEAN' || ver.scanStatus === 'NOT_SCANNED_PREVIEW') ||
       ver.isCurrentApproved ||
       (ver.processingState && ver.processingState !== 'PENDING_APPROVAL')
     ) {
@@ -719,7 +719,7 @@ export class MemoryRepository implements CampusGenieRepository {
       reviewedBy: string;
       reviewedAt: string;
       promotedStorageKey: string;
-      secondScannedAt: string;
+      secondScannedAt: string | null;
       scanEngine: string;
     },
   ): Promise<DocumentEntity | null> {
@@ -738,7 +738,7 @@ export class MemoryRepository implements CampusGenieRepository {
       !targetVer ||
       targetVer.documentId !== documentId ||
       targetVer.approvalStatus !== 'PENDING' ||
-      targetVer.scanStatus !== 'CLEAN'
+      !(targetVer.scanStatus === 'CLEAN' || targetVer.scanStatus === 'NOT_SCANNED_PREVIEW')
     ) {
       this.approvalLocks.delete(lockKey);
       return null;
