@@ -412,6 +412,29 @@ async function main() {
     assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bba', student.token)).status, 404);
     assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bcom', student.token)).status, 404);
     console.log('  OK [9A]: BCA direct document listing and source-preview APIs block BBA/BCOM docs.');
+    const bbaStudent = await makeUser(repo, 'usr-stu-bba', 'bba-student@kle.edu', 'STUDENT');
+    const bcomStudent = await makeUser(repo, 'usr-stu-bcom', 'bcom-student@kle.edu', 'STUDENT');
+    await repo.updateUser(bbaStudent.user.id, { registeredCourseId: bba.id, updatedAt: scopeNow });
+    await repo.updateUser(bcomStudent.user.id, { registeredCourseId: bcom.id, updatedAt: scopeNow });
+
+    const bbaDirectory = await api(baseUrl, 'GET', '/documents', bbaStudent.token);
+    const bbaVisibleIds = (bbaDirectory.json?.data.documents ?? []).map((doc: { id: string }) => doc.id);
+    assert.ok(bbaVisibleIds.includes('doc-scope-bba'));
+    assert.ok(bbaVisibleIds.includes('doc-scope-all'));
+    assert.ok(!bbaVisibleIds.includes('doc-scope-bca'));
+    assert.ok(!bbaVisibleIds.includes('doc-scope-bcom'));
+    assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bca', bbaStudent.token)).status, 404);
+    assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bba', bbaStudent.token)).status, 200);
+
+    const bcomDirectory = await api(baseUrl, 'GET', '/documents', bcomStudent.token);
+    const bcomVisibleIds = (bcomDirectory.json?.data.documents ?? []).map((doc: { id: string }) => doc.id);
+    assert.ok(bcomVisibleIds.includes('doc-scope-bcom'));
+    assert.ok(bcomVisibleIds.includes('doc-scope-all'));
+    assert.ok(!bcomVisibleIds.includes('doc-scope-bca'));
+    assert.ok(!bcomVisibleIds.includes('doc-scope-bba'));
+    assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bba', bcomStudent.token)).status, 404);
+    assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bcom', bcomStudent.token)).status, 200);
+    console.log('  OK [9A-2]: BBA and B.Com directory and source-preview isolation verified.');
 
     // 9B. Legacy document classification is Admin-only and updates document + chunk scope.
     const legacyNow = new Date().toISOString();
