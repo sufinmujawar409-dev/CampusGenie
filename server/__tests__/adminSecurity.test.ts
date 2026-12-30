@@ -991,6 +991,30 @@ async function runTests() {
       assert.equal(serialized.includes('$2a$'), false);
       assert.equal(serialized.includes('$2b$'), false);
 
+      // Seed a roster-linked student account and verify Admin-only roster metadata.
+      const studentEmail = 'roster.student@example.test';
+      const studentId = 'U15EW25S0001';
+      const courseId = 'course-bca-test';
+      const registeredSemester = { id: 'semester-bca-1-test', academicYear: '2026-27' };
+      const now = new Date().toISOString();
+      await repo.createUser({
+        id: 'usr-roster-metadata-test',
+        collegeId: COLLEGE_ID,
+        name: 'Roster Student',
+        email: studentEmail,
+        passwordHash: await hashPassword('StudentPassword#123'),
+        role: 'STUDENT',
+        accountStatus: 'ACTIVE',
+        tokenVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+        lastLoginAt: now,
+        collegeStudentId: studentId,
+        registeredCourseId: courseId,
+        registeredSemesterId: registeredSemester.id,
+        registeredAcademicYear: registeredSemester.academicYear,
+      });
+
       // Verify /admin/users never leaks sensitive admin fields
       const usersRes = await reqJson<{ users: Array<Record<string, unknown>> }>(
         baseUrl,
@@ -1004,6 +1028,8 @@ async function runTests() {
       assert.equal(rosterAccount?.registeredCourseId, courseId);
       assert.equal(rosterAccount?.registeredSemesterId, registeredSemester.id);
       assert.equal(rosterAccount?.registeredAcademicYear, registeredSemester.academicYear);
+      assert.equal(rosterAccount?.lastLoginAt, now);
+      assert.equal(rosterAccount?.accountStatus, 'ACTIVE');
       for (const u of usersRes.body.data!.users) {
         assert.equal(u.passwordHash, undefined);
         assert.equal(u.adminPasscodeHash, undefined);
