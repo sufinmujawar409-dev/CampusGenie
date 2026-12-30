@@ -242,6 +242,7 @@ export const submitDocumentMetaSchema = z
     title: z.string().trim().min(2).max(160),
     description: z.string().trim().max(1000).default(''),
     documentType: z.enum(['Handbook', 'Syllabus', 'Exam Notice', 'Calendar', 'Announcement', 'Other']),
+    courseId: z.string().trim().min(2).max(120).optional().default('ALL'),
     fileName: z
       .string()
       .trim()
@@ -488,6 +489,7 @@ export const KNOWLEDGE_CATEGORIES = [
 export const createManualEntrySchema = z
   .object({
     category: z.enum(KNOWLEDGE_CATEGORIES),
+    courseId: z.string().trim().min(2).max(120).optional().default('ALL'),
     title: z.string().trim().min(3).max(180),
     description: z.string().trim().min(10).max(5000),
     sourceTitle: z.string().trim().min(2).max(160),
