@@ -214,7 +214,7 @@ documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) 
         : role === 'TEACHER'
           ? all.filter((d) =>
               d.submittedBy === userId ||
-              (d.approvalStatus === 'APPROVED' && [ ...(req.user!.assignedCourseIds ?? []), 'ALL' ].includes(d.courseId)),
+              (d.approvalStatus === 'APPROVED' && [ ...(req.user!.assignedCourseIds ?? []), 'ALL' ].includes(d.courseId ?? '')),
             )
           : all.filter((d) =>
               d.approvalStatus === 'APPROVED' &&
