@@ -411,6 +411,14 @@ async function main() {
       404,
       'Student must not browse another course semesters by changing the URL',
     );
+    const unassignedStudent = await makeUser(repo, 'usr-stu-unassigned', 'unassigned@kle.edu', 'STUDENT');
+    assert.equal(
+      (await api(baseUrl, 'PATCH', '/academics/my-profile', unassignedStudent.token, {
+        registeredSemesterId: sem1.id,
+      })).status,
+      403,
+      'Student without a roster-assigned course must not self-assign by choosing a semester',
+    );
     assert.equal(
       (await api(baseUrl, 'PATCH', '/academics/my-profile', student.token, {
         registeredCourseId: bca.id,
