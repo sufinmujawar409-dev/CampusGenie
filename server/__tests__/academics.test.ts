@@ -698,7 +698,7 @@ async function main() {
 
     // 9A-5. Admin can approve an uploaded PDF without a malware scan.
     const pendingPdfAt = new Date().toISOString();
-    const pdfBuffer = Buffer.from('%PDF-1.4\\n1 0 obj\\n<< /Type /Catalog >>\\nendobj\\n%%EOF\\n', 'ascii');
+    const pdfBuffer = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n', 'ascii');
     const pdfChecksum = crypto.createHash('sha256').update(pdfBuffer).digest('hex');
     const quarantineKey = 'quarantine/kle-bca-gokak/doc-pdf-no-scan-required/ver-pdf-no-scan-required.pdf';
     const officialKey = quarantineKey.replace('quarantine/', 'official/');
