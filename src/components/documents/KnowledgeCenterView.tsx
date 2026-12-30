@@ -80,6 +80,8 @@ export function KnowledgeCenterView({
   // Admin Review State
   const [rejectModalDocId, setRejectModalDocId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
+  // Admin-only, browser-session demo state. Never sent to the API or RAG.
+  const [demoReviews, setDemoReviews] = useState<Record<string, { scanned: boolean; approved: boolean }>>({});
 
   const isAdmin = role === 'ADMIN';
   const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
@@ -153,6 +155,24 @@ export function KnowledgeCenterView({
       const msg = err instanceof ApiError ? err.message : 'PDF upload failed.';
       setPdfFeedback({ ok: false, text: msg });
     }
+  };
+
+  const handleDemoScan = (docId: string) => {
+    if (!isAdmin) return;
+    setDemoReviews((prev) => ({
+      ...prev,
+      [docId]: { scanned: true, approved: false },
+    }));
+    onNotify('Simulated scan completed for demonstration only. No real malware scan was performed.');
+  };
+
+  const handleDemoApprove = (docId: string) => {
+    if (!isAdmin || !demoReviews[docId]?.scanned) return;
+    setDemoReviews((prev) => ({
+      ...prev,
+      [docId]: { scanned: true, approved: true },
+    }));
+    onNotify('Demo approval recorded in this browser session only. The document was not saved, approved in the database, or added to RAG.');
   };
 
   const handleAdminApprove = async (docId: string) => {
@@ -929,14 +949,48 @@ export function KnowledgeCenterView({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => void handleAdminApprove(doc.id)}
-                            className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--teal)] text-white hover:opacity-90"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>Approve</span>
-                          </button>
+                          {doc.sourceType === 'PDF' && !currentVer?.scanStatus?.includes('CLEAN') ? (
+                            <div className="flex flex-col items-end gap-2">
+                              {!demoReviews[doc.id]?.scanned ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDemoScan(doc.id)}
+                                  className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--accent)] text-white hover:opacity-90"
+                                >
+                                  <ShieldCheck className="h-3.5 w-3.5" />
+                                  <span>Scan Document</span>
+                                </button>
+                              ) : (
+                                <>
+                                  <span className="text-[11px] font-semibold text-[var(--amber)]">
+                                    SIMULATED RESULT · NOT A REAL SECURITY SCAN
+                                  </span>
+                                  <span className="text-[11px] text-[var(--muted)]">
+                                    {demoReviews[doc.id].approved ? 'Demo approval recorded (session only)' : 'Simulated result: CLEAN'}
+                                  </span>
+                                  {!demoReviews[doc.id].approved && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDemoApprove(doc.id)}
+                                      className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--teal)] text-white hover:opacity-90"
+                                    >
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      <span>Demo Approve</span>
+                                    </button>
+                                  )}
+                                </>
+                              )}
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => void handleAdminApprove(doc.id)}
+                              className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--teal)] text-white hover:opacity-90"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Approve</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setRejectModalDocId(doc.id)}
