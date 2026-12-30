@@ -38,6 +38,7 @@ import {
   UsageCounterEntity,
   UsageLimitsEntity,
   UserEntity,
+  StudentRosterRecord,
 } from '../types/domain';
 import { escapeRegex } from '../utils/security';
 import { CampusGenieRepository, DuplicateResourceError } from './interfaces';
@@ -264,6 +265,40 @@ export class MongoRepository implements CampusGenieRepository {
       }
       throw err;
     }
+  }
+
+  async listStudentRoster(): Promise<StudentRosterRecord[]> {
+    const docs = await this.col<WithStringId<StudentRosterRecord>>('studentRoster')
+      .find({ collegeId: COLLEGE_ID })
+      .sort({ id: 1 })
+      .toArray();
+    return fromDocList(docs);
+  }
+
+  async findStudentRosterRecord(collegeStudentId: string): Promise<StudentRosterRecord | null> {
+    const normalizedId = collegeStudentId.trim().toUpperCase();
+    const doc = await this.col<WithStringId<StudentRosterRecord>>('studentRoster').findOne({
+      _id: normalizedId,
+      collegeId: COLLEGE_ID,
+    });
+    return fromDocId(doc);
+  }
+
+  async saveStudentRosterRecords(records: StudentRosterRecord[]): Promise<number> {
+    if (records.length === 0) return 0;
+    const operations = records.map((record) => {
+      const normalizedId = record.id.trim().toUpperCase();
+      const { id: _id, ...rest } = record;
+      return {
+        updateOne: {
+          filter: { _id: normalizedId, collegeId: COLLEGE_ID },
+          update: { $set: { ...rest, id: normalizedId, collegeId: COLLEGE_ID } },
+          upsert: true,
+        },
+      };
+    });
+    const result = await this.col<StudentRosterRecord & { _id: string }>('studentRoster').bulkWrite(operations);
+    return result.upsertedCount + result.modifiedCount;
   }
 
   // Atomic one-time Admin bootstrap lock via appSettings unique _id
