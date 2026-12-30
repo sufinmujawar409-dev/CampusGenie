@@ -110,20 +110,25 @@ async function runTests() {
       const email = 'otp.resend@example.com';
       const oldHash = crypto.randomBytes(32).toString('hex');
       const newHash = crypto.randomBytes(32).toString('hex');
+      const lastSentAt = new Date(Date.now() - 61_000).toISOString();
       const now = new Date().toISOString();
       const expiry = new Date(Date.now() + 10 * 60 * 1000).toISOString();
       await repo.saveAdminSetupToken({
         tokenHash: oldHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-resend-user',
-        invitedBy: null, createdAt: now, expiresAt: expiry, verifiedAt: null, usedAt: null,
+        invitedBy: null, createdAt: lastSentAt, expiresAt: expiry, verifiedAt: null, usedAt: null,
+        failedAttempts: 0, resendCount: 0, lastSentAt,
       });
+      assert.equal(await repo.claimStudentEmailOtpResend(oldHash, now, 60_000, 3), true);
       await repo.saveAdminSetupToken({
         tokenHash: newHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-resend-user',
         invitedBy: null, createdAt: new Date(Date.now() + 2).toISOString(), expiresAt: expiry,
-        verifiedAt: null, usedAt: null, resendCount: 1,
+        verifiedAt: null, usedAt: null, resendCount: 1, lastSentAt: now,
       });
-      assert.equal(await repo.consumeAdminSetupToken(oldHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY') !== null, true);
+      assert.equal(await repo.consumeAdminSetupToken(oldHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY'), null,
+        'The replaced OTP must already be consumed');
       assert.equal((await repo.findLatestStudentEmailOtp(email))?.tokenHash, newHash);
-      assert.equal(await repo.consumeAdminSetupToken(oldHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY'), null);
+      assert.notEqual(await repo.consumeAdminSetupToken(newHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY'), null,
+        'The replacement OTP should remain usable');
     });
 
     await test('Concurrent OTP resend claims allow only one request', async () => {
@@ -141,6 +146,30 @@ async function runTests() {
       ]);
       assert.equal(claims.filter(Boolean).length, 1, 'Only one concurrent resend may claim the current OTP');
       assert.equal((await repo.findAdminSetupTokenByHash(tokenHash))?.resendCount, 1);
+    });
+
+    await test('OTP resend cooldown and maximum resend count are enforced by the repository', async () => {
+      const now = new Date().toISOString();
+      const freshHash = crypto.randomBytes(32).toString('hex');
+      await repo.saveAdminSetupToken({
+        tokenHash: freshHash, purpose: 'STUDENT_EMAIL_VERIFY', email: 'otp.cooldown@example.com',
+        userId: 'otp-cooldown-user', invitedBy: null, createdAt: now,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 0, lastSentAt: now,
+      });
+      assert.equal(await repo.claimStudentEmailOtpResend(freshHash, now, 60_000, 3), false,
+        'A resend inside the 60-second cooldown must be rejected');
+
+      const cappedHash = crypto.randomBytes(32).toString('hex');
+      const oldSentAt = new Date(Date.now() - 61_000).toISOString();
+      await repo.saveAdminSetupToken({
+        tokenHash: cappedHash, purpose: 'STUDENT_EMAIL_VERIFY', email: 'otp.capped@example.com',
+        userId: 'otp-capped-user', invitedBy: null, createdAt: oldSentAt,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 3, lastSentAt: oldSentAt,
+      });
+      assert.equal(await repo.claimStudentEmailOtpResend(cappedHash, now, 60_000, 3), false,
+        'A fourth resend must be rejected');
     });
 
     await test('Failed OTP replacement storage restores the previous code and resend allowance', async () => {
