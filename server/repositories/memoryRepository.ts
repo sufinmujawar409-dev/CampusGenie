@@ -157,7 +157,7 @@ export class MemoryRepository implements CampusGenieRepository {
         user.role === 'STUDENT' &&
         user.collegeStudentId &&
         existing.role === 'STUDENT' &&
-        existing.collegeStudentId?.trim().toUpperCase() === user.collegeStudentId.trim().toUpperCase() &&
+        existing.collegeStudentId?.trim() === user.collegeStudentId.trim() &&
         existing.collegeId === COLLEGE_ID
       ) {
         throw new DuplicateResourceError('Duplicate college student ID.');
@@ -211,16 +211,16 @@ export class MemoryRepository implements CampusGenieRepository {
   }
 
   async findStudentRosterRecord(collegeStudentId: string): Promise<StudentRosterRecord | null> {
-    const record = this.studentRoster.get(collegeStudentId.trim().toUpperCase());
+    const record = this.studentRoster.get(collegeStudentId.trim());
     return record ? { ...record } : null;
   }
 
   async saveStudentRosterRecords(records: StudentRosterRecord[]): Promise<number> {
     for (const record of records) {
-      const normalizedId = record.id.trim().toUpperCase();
-      this.studentRoster.set(normalizedId, {
+      const exactId = record.id.trim();
+      this.studentRoster.set(exactId, {
         ...record,
-        id: normalizedId,
+        id: exactId,
         collegeId: COLLEGE_ID,
       });
     }
