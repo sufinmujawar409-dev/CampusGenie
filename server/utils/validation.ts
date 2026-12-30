@@ -8,6 +8,8 @@ export const registerSchema = z
     name: z.string().trim().min(2).max(80),
     email: z.string().trim().email().max(160),
     password: z.string().min(8).max(128),
+    collegeStudentId: z.string().trim().min(2).max(40),
+    courseId: z.string().trim().min(1).max(120),
   })
   .strict(); // Blocks role or unexpected field injection
 
@@ -64,6 +66,10 @@ export const adminCompletePasscodeResetSchema = z
     token: z.string().trim().min(32).max(256),
     password: z.string().min(1).max(128),
   })
+  .strict();
+
+export const verifyStudentEmailOtpSchema = z
+  .object({ email: z.string().trim().email().max(160), otp: z.string().regex(/^\\d{6}$/) })
   .strict();
 
 export const loginSchema = z
