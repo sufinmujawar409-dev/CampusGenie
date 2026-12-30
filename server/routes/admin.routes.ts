@@ -558,12 +558,15 @@ adminRouter.post(
         return;
       }
 
-      if (currentVersion.scanStatus !== 'CLEAN') {
+      // ClamAV is required for uploaded PDF files. Manual entries contain
+      // text and source evidence only, so they use the separate manual-verification
+      // approval path below and must not be blocked by a file-scanner status.
+      if (doc.sourceType === 'PDF' && currentVersion.scanStatus !== 'CLEAN') {
         sendError(
           res,
           409,
           'FILE_SCAN_FAILED',
-          'Document version cannot be approved until ClamAV scanStatus is CLEAN.',
+          'PDF document version cannot be approved until ClamAV scanStatus is CLEAN.',
         );
         return;
       }
