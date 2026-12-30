@@ -113,7 +113,6 @@ researchRouter.get('/overview', async (_req: AuthenticatedRequest, res: Response
           failedSourcesCount: failedSources.length,
           pendingCandidates,
           unreadNotifications: notifications.length,
-          malwareScannerConfigured: env.clamav.configured,
         },
         categoryCounts,
         scheduler,
