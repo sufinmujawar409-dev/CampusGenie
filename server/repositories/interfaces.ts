@@ -87,6 +87,7 @@ export interface CampusGenieRepository {
   findAdminSetupTokenByHash(hash: string): Promise<AdminSetupTokenEntity | null>;
   findLatestStudentEmailOtp(email: string): Promise<AdminSetupTokenEntity | null>;
   claimStudentEmailOtpResend(hash: string, now: string, cooldownMs: number, maxResends: number): Promise<boolean>;
+  rollbackStudentEmailOtpResend(hash: string, claimedAt: string, previousLastSentAt: string, previousResendCount: number): Promise<boolean>;
   incrementStudentEmailOtpAttempts(hash: string, maxAttempts: number): Promise<number | null>;
   markAdminSetupTokenVerified(hash: string, verifiedAt: string): Promise<AdminSetupTokenEntity | null>;
   consumeAdminSetupToken(
