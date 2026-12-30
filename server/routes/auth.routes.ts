@@ -614,6 +614,16 @@ authRouter.post('/verify-student-email', sensitiveActionLimiter, async (req: Aut
     const email = normalizeEmail(parsed.email);
     const repo = getRepository();
     const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${parsed.otp}`).digest('hex');
+    const latest = await repo.findLatestStudentEmailOtp(email);
+    if (!latest || latest.expiresAt <= new Date().toISOString() || (latest.failedAttempts ?? 0) >= 5) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid, expired, or locked. Request a new code.');
+      return;
+    }
+    if (latest.tokenHash !== tokenHash) {
+      await repo.incrementStudentEmailOtpAttempts(latest.tokenHash, 5);
+      sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid or expired.');
+      return;
+    }
     const token = await repo.consumeAdminSetupToken(tokenHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY');
     if (!token?.userId || token.email !== email) {
       sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid or expired.');
