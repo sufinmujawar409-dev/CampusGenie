@@ -8,3 +8,4 @@ coverage/
 !.env.example
 .private-storage/
 .aistudio/
+public/assets/aistudio/
