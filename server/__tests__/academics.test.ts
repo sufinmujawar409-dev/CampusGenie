@@ -63,6 +63,30 @@ async function main() {
   const teacher2 = await makeUser(repo, 'usr-tea-2', 'tea2@kle.edu', 'TEACHER');
   const admin = await makeUser(repo, 'usr-adm-1', 'adm1@kle.edu', 'ADMIN');
 
+  // Student college IDs must remain unique even when two registrations race.
+  const rosterIdentityUser = {
+    id: 'usr-roster-id-a', collegeId: COLLEGE_ID, name: 'Roster Test A',
+    email: 'roster-a@example.test', passwordHash: 'test-hash', role: 'STUDENT' as const,
+    accountStatus: 'DEACTIVATED' as const, tokenVersion: 1,
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), lastLoginAt: null,
+    collegeStudentId: 'BCA-ROLL-009', registeredCourseId: 'course-bca',
+  };
+  const competingIdentityUser = {
+    ...rosterIdentityUser, id: 'usr-roster-id-b', email: 'roster-b@example.test',
+    collegeStudentId: 'bca-roll-009',
+  };
+  const identityClaims = await Promise.allSettled([
+    repo.createUser(rosterIdentityUser),
+    repo.createUser(competingIdentityUser),
+  ]);
+  assert.equal(identityClaims.filter((result) => result.status === 'fulfilled').length, 1,
+    'Only one student account may claim a college ID, including concurrent attempts');
+  assert.equal(identityClaims.filter((result) => result.status === 'rejected').length, 1,
+    'The competing duplicate college ID claim must be rejected');
+  assert.equal((await repo.listUsers()).filter((user) =>
+    user.role === 'STUDENT' && user.collegeStudentId?.toUpperCase() === 'BCA-ROLL-009').length, 1);
+  console.log('  OK [0]: Concurrent duplicate student college ID claims allow exactly one account.');
+
   const app = createApp();
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
