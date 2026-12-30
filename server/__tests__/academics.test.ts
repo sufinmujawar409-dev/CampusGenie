@@ -7,8 +7,7 @@ import { processApprovedDocument } from '../rag/ragPipeline';
 import { chunker } from '../rag/chunker';
 import { configureStorageForTest } from '../repositories';
 import { configureObjectStorageForTest } from '../storage';
-import type { MalwareScannerAdapter, ObjectStorageAdapter } from '../rag/contracts';
-import { configureMalwareScannerForTest } from '../security/clamavScanner';
+import type { ObjectStorageAdapter } from '../rag/contracts';
 import { MemoryRepository } from '../repositories/memoryRepository';
 import { COLLEGE_ID, UserEntity } from '../types/domain';
 import { AppError } from '../utils/apiResponse';
@@ -820,52 +819,15 @@ async function main() {
         200,
         'Admin may retrieve a pending PDF for review',
       );
-      const failedScanner: MalwareScannerAdapter = {
-        provider: 'clamav',
-        isConfigured: () => true,
-        scanBuffer: async () => ({
-          status: 'FAILED',
-          engine: 'clamav',
-          signatureVersion: null,
-          checkedAt: new Date().toISOString(),
-          safeReason: 'SCANNER_NOT_CONFIGURED',
-        }),
-      };
-      configureMalwareScannerForTest(failedScanner);
-      const blockedApproval = await api(
+      const approvedWithoutScan = await api(
         baseUrl, 'POST', '/admin/documents/doc-pdf-no-scan-required/approve', admin.token,
       );
-      assert.equal(blockedApproval.status, 503,
-        'Admin approval must fail closed when ClamAV does not return CLEAN');
-      const blockedPdf = await repo.findDocumentById('doc-pdf-no-scan-required');
-      assert.equal(blockedPdf?.approvalStatus, 'PENDING');
-      assert.equal(blockedPdf?.versions[0]?.scanStatus, 'SCAN_FAILED');
-      assert.equal(objects.has(quarantineKey), true,
-        'A PDF must remain quarantined when ClamAV scanning fails');
-      assert.equal(objects.has(officialKey), false,
-        'A PDF must not be promoted when ClamAV scanning fails');
-
-      const cleanScanner: MalwareScannerAdapter = {
-        provider: 'clamav',
-        isConfigured: () => true,
-        scanBuffer: async () => ({
-          status: 'CLEAN',
-          engine: 'clamav',
-          signatureVersion: 'test-signatures',
-          checkedAt: new Date().toISOString(),
-          safeReason: null,
-        }),
-      };
-      configureMalwareScannerForTest(cleanScanner);
-      const cleanScanApproval = await api(
-        baseUrl, 'POST', '/admin/documents/doc-pdf-no-scan-required/approve', admin.token,
-      );
-      assert.equal(cleanScanApproval.status, 200,
-        'Admin may approve an uploaded PDF only after a verified ClamAV CLEAN result');
+      assert.equal(approvedWithoutScan.status, 200,
+        'Admin approval must not depend on a malware scanner');
       const approvedPdf = await repo.findDocumentById('doc-pdf-no-scan-required');
       assert.equal(approvedPdf?.approvalStatus, 'APPROVED');
-      assert.equal(approvedPdf?.versions[0]?.scanStatus, 'CLEAN',
-        'A successful approval must retain the genuine scanner CLEAN status');
+      assert.equal(approvedPdf?.versions[0]?.scanStatus, 'NOT_SCANNED_PREVIEW',
+        'Approval must not claim that a malware scan was performed');
       assert.equal(objects.has(officialKey), true, 'Approved PDF must be promoted to approved private storage');
       assert.equal(
         (await api(baseUrl, 'GET', '/documents/doc-pdf-no-scan-required/file', student.token)).status,
@@ -892,10 +854,9 @@ async function main() {
         200,
         'Admin may download the approved PDF',
       );
-      console.log('  OK [9A-5]: ClamAV CLEAN is required and private PDF delivery enforces role/course scope.');
+      console.log('  OK [9A-5]: Admin can approve structurally validated PDFs without malware scanning; private PDF delivery enforces role/course scope.');
     } finally {
       configureObjectStorageForTest(null);
-      configureMalwareScannerForTest(null);
     }
 
     // 9B. Legacy document classification is Admin-only and updates document + chunk scope.
