@@ -378,6 +378,9 @@ export interface AdminSetupTokenEntity {
   expiresAt: string;
   verifiedAt: string | null;
   usedAt: string | null;
+  failedAttempts?: number;
+  resendCount?: number;
+  lastSentAt?: string | null;
 }
 
 export interface EncryptedTokenBlobEntity {
