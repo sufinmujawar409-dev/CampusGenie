@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { Router, Response } from 'express';
+import { pipeline } from 'node:stream/promises';
 import { env } from '../config/env';
 import { AuthenticatedRequest, requireAuth, requireRole } from '../middleware/auth';
 import { sensitiveActionLimiter } from '../middleware/rateLimit';
@@ -601,6 +602,76 @@ documentsRouter.get(
       const documents = await getRepository().listDocumentsBySubmitter(req.user!.id);
       sendSuccess(res, { documents: documents.map(toPublicDocument) }, 'Submissions retrieved');
     } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Private PDF delivery. Never return a public storage URL or storage key to clients.
+documentsRouter.get(
+  '/:id/file',
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const doc = await getRepository().findDocumentById(req.params.id);
+      if (!doc) {
+        sendError(res, 404, 'NOT_FOUND', 'Document file not found.');
+        return;
+      }
+
+      const role = req.user!.role;
+      const isOwner = doc.submittedBy === req.user!.id;
+      const isApproved = doc.approvalStatus === 'APPROVED';
+      const courseId = doc.courseId ?? '';
+      const isCourseVisible =
+        role === 'ADMIN' ||
+        (role === 'STUDENT' &&
+          typeof req.user!.registeredCourseId === 'string' &&
+          [req.user!.registeredCourseId, 'ALL'].includes(courseId)) ||
+        (role === 'TEACHER' &&
+          [...(req.user!.assignedCourseIds ?? []), 'ALL'].includes(courseId));
+
+      // Match the document directory's visibility rules. Students only receive approved
+      // current versions; teachers may retrieve their own submissions for review.
+      if (
+        (role === 'STUDENT' && (!isApproved || !isCourseVisible)) ||
+        (role === 'TEACHER' && !isOwner && (!isApproved || !isCourseVisible)) ||
+        (role !== 'ADMIN' && role !== 'TEACHER' && role !== 'STUDENT')
+      ) {
+        sendError(res, 404, 'NOT_FOUND', 'Document file not found.');
+        return;
+      }
+
+      const version = doc.versions.find((item) => item.versionId === doc.currentVersionId);
+      if (
+        doc.sourceType !== 'PDF' ||
+        !version?.storageKey ||
+        (role === 'STUDENT' &&
+          (version.approvalStatus !== 'APPROVED' || !version.isCurrentApproved))
+      ) {
+        sendError(res, 404, 'NOT_FOUND', 'Document file not found.');
+        return;
+      }
+
+      const storage = getObjectStorage();
+      if (!storage.isConfigured()) {
+        sendError(res, 503, 'SERVER_ERROR', 'Private document storage is unavailable.');
+        return;
+      }
+
+      const safeFileName = (version.fileName || 'college-document.pdf')
+        .replace(/[^a-zA-Z0-9._-]/g, '_')
+        .slice(0, 120);
+      const fileStream = await storage.getObjectStream(version.storageKey);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeFileName}"`);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      await pipeline(fileStream, res);
+    } catch (err) {
+      if (res.headersSent) {
+        res.destroy(err instanceof Error ? err : undefined);
+        return;
+      }
       next(err);
     }
   },
