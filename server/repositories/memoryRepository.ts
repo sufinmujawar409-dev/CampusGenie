@@ -154,6 +154,15 @@ export class MemoryRepository implements CampusGenieRepository {
         throw new DuplicateResourceError('Duplicate email address.');
       }
       if (
+        user.role === 'STUDENT' &&
+        user.collegeStudentId &&
+        existing.role === 'STUDENT' &&
+        existing.collegeStudentId?.trim().toUpperCase() === user.collegeStudentId.trim().toUpperCase() &&
+        existing.collegeId === COLLEGE_ID
+      ) {
+        throw new DuplicateResourceError('Duplicate college student ID.');
+      }
+      if (
         user.adminPasscodeFingerprint &&
         existing.adminPasscodeFingerprint === user.adminPasscodeFingerprint &&
         existing.collegeId === COLLEGE_ID
