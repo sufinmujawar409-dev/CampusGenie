@@ -1,3 +1,4 @@
+
 import { UserRole } from '../types/campusgenie';
 
 export type ApiErrorCode =
@@ -68,13 +69,10 @@ export class ApiError extends Error {
 }
 
 export interface RequestOptions {
-  /** Set true on public endpoints (login, register, forgot-password, reset-password, health). */
   skipAuth?: boolean;
-  /** Prevents 401 responses on this call (e.g. logout) from firing global session-expired hooks. */
   suppressUnauthorizedCallback?: boolean;
   signal?: AbortSignal;
   headers?: Record<string, string>;
-  /** Explicit per-request bearer token override (kept in headers, never URLs). */
   bearerToken?: string;
 }
 
@@ -109,25 +107,34 @@ export interface ApiClientConfig {
   fetchImpl?: typeof fetch;
 }
 
+/**
+ * Reads the backend URL from the Vercel environment variable.
+ * Falls back to the relative API path during local development.
+ */
 function normalizeBaseUrl(raw?: string): string {
   const value = (raw ?? '/api/v1').trim();
-  return value.endsWith('/') ? value.slice(0, -1) : value;
+  return value.replace(/\/+$/, '');
 }
 
 function combineSignals(a?: AbortSignal, b?: AbortSignal): AbortSignal | undefined {
   if (!a) return b;
   if (!b) return a;
+
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
     return AbortSignal.any([a, b]);
   }
+
   const controller = new AbortController();
   const abort = () => controller.abort();
+
   if (a.aborted || b.aborted) {
     controller.abort();
     return controller.signal;
   }
+
   a.addEventListener('abort', abort, { once: true });
   b.addEventListener('abort', abort, { once: true });
+
   return controller.signal;
 }
 
@@ -143,6 +150,7 @@ function extractErrorDetails(
     typeof parsed.error === 'object'
   ) {
     const errObj = parsed.error as { code?: unknown; message?: unknown };
+
     const code =
       typeof errObj.code === 'string'
         ? (errObj.code as ApiErrorCode)
@@ -151,10 +159,12 @@ function extractErrorDetails(
           : status === 403
             ? 'FORBIDDEN'
             : 'SERVER_ERROR';
+
     const message =
       typeof errObj.message === 'string' && errObj.message.trim()
         ? errObj.message
         : defaultMessageForStatus(status);
+
     return { code, message };
   }
 
@@ -196,11 +206,13 @@ function assertSafeRelativePath(path: string): string {
   if (!path.startsWith('/') || path.startsWith('//') || /^https?:/i.test(path)) {
     throw new ApiError(400, 'VALIDATION_ERROR', 'API paths must be relative to /api/v1.');
   }
+
   return path;
 }
 
 export function createApiClient(config: ApiClientConfig = {}) {
   const baseUrl = normalizeBaseUrl(config.baseUrl);
+
   const fetchFn =
     config.fetchImpl ??
     ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
@@ -219,6 +231,7 @@ export function createApiClient(config: ApiClientConfig = {}) {
     signal?: AbortSignal;
   } {
     const headers: Record<string, string> = {};
+
     if (options?.headers) {
       for (const [k, v] of Object.entries(options.headers)) {
         if (v !== undefined) headers[k] = v;
@@ -226,8 +239,10 @@ export function createApiClient(config: ApiClientConfig = {}) {
     }
 
     let sentAuthToken = false;
+
     if (!options?.skipAuth) {
       const token = options?.bearerToken ?? hooks.getToken();
+
       if (token) {
         headers.Authorization = `Bearer ${token}`;
         sentAuthToken = true;
@@ -249,6 +264,7 @@ export function createApiClient(config: ApiClientConfig = {}) {
   ): Promise<T> {
     let parsed: unknown = null;
     const contentType = response.headers.get('content-type') ?? '';
+
     if (contentType.includes('application/json')) {
       try {
         parsed = await response.json();
@@ -261,8 +277,12 @@ export function createApiClient(config: ApiClientConfig = {}) {
       const { code, message } = extractErrorDetails(response.status, parsed);
       const apiError = new ApiError(response.status, code, message);
 
-      // Trigger session expiry ONLY on 401 from authenticated calls (never on login 401 or 403/503)
-      if (response.status === 401 && !skipAuth && !suppressUnauthorizedCallback && sentAuthToken) {
+      if (
+        response.status === 401 &&
+        !skipAuth &&
+        !suppressUnauthorizedCallback &&
+        sentAuthToken
+      ) {
         hooks.onUnauthorized?.(apiError);
       }
 
@@ -294,27 +314,30 @@ export function createApiClient(config: ApiClientConfig = {}) {
     if (body !== undefined && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
+
     if (!headers.Accept) {
       headers.Accept = 'application/json';
     }
+
     if (!headers['X-Requested-With']) {
       headers['X-Requested-With'] = 'CampusGenie-Web';
     }
 
     let response: Response;
+
     try {
-      // Never auto-retry requests to avoid duplicate mutations or side effects
       response = await fetchFn(`${baseUrl}${safePath}`, {
         method,
         headers,
         body: body !== undefined ? JSON.stringify(body) : undefined,
         signal,
-        credentials: 'same-origin',
+        credentials: 'omit',
       });
     } catch (err) {
       if (err && typeof err === 'object' && 'name' in err && err.name === 'AbortError') {
         throw new ApiError(0, 'ABORTED', 'Request was cancelled.');
       }
+
       throw new ApiError(
         0,
         'NETWORK_ERROR',
@@ -337,6 +360,7 @@ export function createApiClient(config: ApiClientConfig = {}) {
   ): Promise<T> {
     const safePath = assertSafeRelativePath(path);
     const cleanExtraHeaders: Record<string, string> = {};
+
     for (const [k, v] of Object.entries(options.headers)) {
       if (typeof v === 'string') cleanExtraHeaders[k] = v;
     }
@@ -345,29 +369,36 @@ export function createApiClient(config: ApiClientConfig = {}) {
       ...options,
       headers: cleanExtraHeaders,
     });
+
     headers['Content-Type'] = 'application/pdf';
+
     if (!headers.Accept) {
       headers.Accept = 'application/json';
     }
 
     const requestBody: BodyInit =
       payload instanceof Uint8Array
-        ? (payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength) as ArrayBuffer)
+        ? (payload.buffer.slice(
+            payload.byteOffset,
+            payload.byteOffset + payload.byteLength,
+          ) as ArrayBuffer)
         : payload;
 
     let response: Response;
+
     try {
       response = await fetchFn(`${baseUrl}${safePath}`, {
         method: 'POST',
         headers,
         body: requestBody,
         signal,
-        credentials: 'same-origin',
+        credentials: 'omit',
       });
     } catch (err) {
       if (err && typeof err === 'object' && 'name' in err && err.name === 'AbortError') {
         throw new ApiError(0, 'ABORTED', 'Upload was cancelled.');
       }
+
       throw new ApiError(0, 'NETWORK_ERROR', 'Upload failed due to a network error.');
     }
 
@@ -379,30 +410,34 @@ export function createApiClient(config: ApiClientConfig = {}) {
     );
   }
 
-  /**
-   * Fetch-based SSE helper that passes Bearer auth in Authorization headers (never in URL query params).
-   */
-  async function openEventStream(path: string, options: SseRequestOptions = {}): Promise<Response> {
+  async function openEventStream(
+    path: string,
+    options: SseRequestOptions = {},
+  ): Promise<Response> {
     const safePath = assertSafeRelativePath(path);
     const { headers, sentAuthToken, signal } = buildAuthHeaders(options);
+
     headers.Accept = 'text/event-stream';
+
     if (options.body !== undefined && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json';
     }
 
     let response: Response;
+
     try {
       response = await fetchFn(`${baseUrl}${safePath}`, {
         method: options.method ?? 'POST',
         headers,
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
         signal,
-        credentials: 'same-origin',
+        credentials: 'omit',
       });
     } catch (err) {
       if (err && typeof err === 'object' && 'name' in err && err.name === 'AbortError') {
         throw new ApiError(0, 'ABORTED', 'Stream was cancelled.');
       }
+
       throw new ApiError(0, 'NETWORK_ERROR', 'Unable to open live response stream.');
     }
 
@@ -414,6 +449,7 @@ export function createApiClient(config: ApiClientConfig = {}) {
         options.suppressUnauthorizedCallback,
       );
     }
+
     return response;
   }
 
@@ -434,4 +470,9 @@ export function createApiClient(config: ApiClientConfig = {}) {
 
 export type CampusGenieApiClient = ReturnType<typeof createApiClient>;
 
-export const apiClient = createApiClient();
+/**
+ * Connects the frontend to the Render backend.
+ */
+export const apiClient = createApiClient({
+  baseUrl: import.meta.env.VITE_API_BASE_URL || '/api/v1',
+});
