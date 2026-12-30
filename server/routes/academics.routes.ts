@@ -15,6 +15,7 @@ import {
 } from '../types/domain';
 import { sendError, sendSuccess } from '../utils/apiResponse';
 import { recordAudit } from '../utils/helpers';
+import { toPublicUser } from '../utils/security';
 import {
   createAcademicSubmissionSchema,
   createCourseSchema,
