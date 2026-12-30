@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { DragEvent, FormEvent, useRef, useState } from 'react';
-import { DocumentRecord, UserRole } from '../../types/campusgenie';
+import { AcademicCourse, DocumentRecord, UserRole } from '../../types/campusgenie';
 import { apiClient, ApiError } from '../../utils/apiClient';
 import { formatFileSize, validatePdfLocally } from '../../utils/pdfValidation';
 
@@ -59,6 +59,20 @@ export function KnowledgeCenterView({
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [historyDoc, setHistoryDoc] = useState<DocumentRecord | null>(null);
+  const [academicCourses, setAcademicCourses] = useState<AcademicCourse[]>([]);
+  const [courseId, setCourseId] = useState('ALL');
+  const [coursesLoading, setCoursesLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isTeacherOrAdmin) return;
+    let active = true;
+    setCoursesLoading(true);
+    apiClient.get<{ courses: AcademicCourse[] }>('/academics/courses')
+      .then((res) => { if (active) setAcademicCourses(res.courses ?? []); })
+      .catch(() => { if (active) setAcademicCourses([]); })
+      .finally(() => { if (active) setCoursesLoading(false); });
+    return () => { active = false; };
+  }, [isAuthenticated, isTeacherOrAdmin]);
 
   // Manual Entry Form State
   const [category, setCategory] = useState<(typeof KNOWLEDGE_CATEGORIES)[number]>('College Profile');
@@ -92,6 +106,7 @@ export function KnowledgeCenterView({
     try {
       const res = await apiClient.post<{ document: DocumentRecord }>('/documents/manual', {
         category,
+        courseId,
         title: title.trim(),
         description: description.trim(),
         sourceTitle: sourceTitle.trim(),
@@ -139,6 +154,7 @@ export function KnowledgeCenterView({
           'X-Doc-Title': file.name.replace(/\.[^/.]+$/, ''),
           'X-Doc-Description': `Uploaded by ${userName} (${role})`,
           'X-Doc-Type': 'Handbook',
+          'X-Doc-Course-Id': courseId,
           'X-Doc-File-Name': file.name,
         },
       });
@@ -670,6 +686,14 @@ export function KnowledgeCenterView({
               </div>
 
               <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]">Course Access</label>
+                <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="cg-input h-10 w-full px-3 text-xs" disabled={coursesLoading}>
+                  <option value="ALL">All courses / College-wide</option>
+                  {academicCourses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
+                </select>
+                <p className="mt-1 text-[11px] text-[var(--muted)]">Choose who can use this information. College-wide information is available to all courses.</p>
+              </div>
+              <div>
                 <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]">
                   Entry Title
                 </label>
@@ -801,6 +825,13 @@ export function KnowledgeCenterView({
             </p>
           </div>
 
+          <div className="mb-4">
+            <label className="mb-1.5 block text-xs font-semibold text-[var(--ink-secondary)]">Course Access</label>
+            <select value={courseId} onChange={(e) => setCourseId(e.target.value)} className="cg-input h-10 w-full px-3 text-xs" disabled={coursesLoading}>
+              <option value="ALL">All courses / College-wide</option>
+              {academicCourses.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
+            </select>
+          </div>
           <div
             onDragOver={(e) => {
               e.preventDefault();
