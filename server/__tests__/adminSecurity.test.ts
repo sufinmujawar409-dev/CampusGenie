@@ -999,6 +999,11 @@ async function runTests() {
         '10.10.0.11',
       );
       assert.equal(usersRes.status, 200);
+      const rosterAccount = usersRes.body.data!.users.find((u) => u.email === studentEmail);
+      assert.equal(rosterAccount?.collegeStudentId, studentId, 'Admin can see exact Registration Number in roster account management');
+      assert.equal(rosterAccount?.registeredCourseId, courseId);
+      assert.equal(rosterAccount?.registeredSemesterId, registeredSemester.id);
+      assert.equal(rosterAccount?.registeredAcademicYear, registeredSemester.academicYear);
       for (const u of usersRes.body.data!.users) {
         assert.equal(u.passwordHash, undefined);
         assert.equal(u.adminPasscodeHash, undefined);
