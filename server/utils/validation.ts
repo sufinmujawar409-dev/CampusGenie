@@ -731,6 +731,10 @@ export const researchReviewActionSchema = z
     }
   });
 
+export const assignTeacherCoursesSchema = z.object({
+  courseIds: z.array(z.string().trim().min(2).max(120)).max(30),
+}).strict();
+
 export const updateStudentAcademicProfileSchema = z
   .object({
     registeredCourseId: z.string().trim().min(2).max(120).nullable().optional(),
