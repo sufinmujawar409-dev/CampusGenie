@@ -9,7 +9,7 @@ export const registerSchema = z
     email: z.string().trim().email().max(160),
     password: z.string().min(8).max(128),
     collegeStudentId: z.string().trim().min(2).max(40),
-    courseId: z.string().trim().min(1).max(120),
+    courseCode: z.enum(['BCA', 'BBA', 'BCOM']),
   })
   .strict(); // Blocks role or unexpected field injection
 
