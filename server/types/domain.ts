@@ -18,6 +18,16 @@ export type ErrorCode =
   | 'RESET_TOKEN_INVALID'
   | 'SERVER_ERROR';
 
+export interface StudentRosterRecord {
+  id: string; // normalized college ID / roll number; unique within this college
+  collegeId: typeof COLLEGE_ID;
+  fullName: string;
+  courseId: string; // Academic Hub course ID, assigned by Admin
+  isEligible: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface UserEntity {
   id: string;
   collegeId: typeof COLLEGE_ID;
