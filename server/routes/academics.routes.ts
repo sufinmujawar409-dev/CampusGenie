@@ -672,6 +672,11 @@ academicsRouter.patch('/my-profile', async (req: AuthenticatedRequest, res: Resp
       return;
     }
 
+    if (req.user!.role === 'STUDENT' && !currentUser.registeredCourseId) {
+      sendError(res, 403, 'FORBIDDEN', 'Your registered course is missing. Contact Admin to correct your student profile.');
+      return;
+    }
+
     if (
       req.user!.role === 'STUDENT' &&
       parsed.registeredCourseId !== undefined &&
