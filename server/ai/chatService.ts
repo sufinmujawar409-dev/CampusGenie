@@ -210,7 +210,7 @@ export async function generateChatReply(params: {
   const modelConfig = await getRepository().getModelConfig();
   const model = resolveGenerationModel(modelConfig.chatModel);
   const retrieved = await retrieveApprovedPassages(params.userContent, { topK: env.rag.topK });
-  const systemInstruction = buildChatSystemInstruction(params.role, retrieved, params.userContent);
+  const systemInstruction = buildChatSystemInstruction(params.role, retrieved, params.userContent.trim().length >= 3 ? params.userContent : (params.priorMessages.slice().reverse().find((message) => message.role === 'user')?.content ?? params.userContent));
   const history = buildStatelessHistory(params.priorMessages, params.userContent);
   const turn1Input = params.priorMessages.length === 0 ? params.userContent : history;
   const includeEventsTool = isEventRelatedQuery(params.userContent);
@@ -320,7 +320,7 @@ export async function streamChatReply(params: {
   const modelConfig = await getRepository().getModelConfig();
   const model = resolveGenerationModel(modelConfig.chatModel);
   const retrieved = await retrieveApprovedPassages(params.userContent, { topK: env.rag.topK });
-  const systemInstruction = buildChatSystemInstruction(params.role, retrieved, params.userContent);
+  const systemInstruction = buildChatSystemInstruction(params.role, retrieved, params.userContent.trim().length >= 3 ? params.userContent : (params.priorMessages.slice().reverse().find((message) => message.role === 'user')?.content ?? params.userContent));
   const history = buildStatelessHistory(params.priorMessages, params.userContent);
   const turn1Input = params.priorMessages.length === 0 ? params.userContent : history;
   const includeEventsTool = isEventRelatedQuery(params.userContent);
