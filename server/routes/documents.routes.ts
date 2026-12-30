@@ -142,6 +142,7 @@ knowledgeRouter.post('/ask', async (req: AuthenticatedRequest, res: Response, ne
       role: req.user!.role,
       priorMessages: [],
       userContent: parsed.question,
+      courseId: req.user!.registeredCourseId,
     });
     sendSuccess(
       res,
@@ -161,7 +162,11 @@ knowledgeRouter.post('/ask', async (req: AuthenticatedRequest, res: Response, ne
 knowledgeRouter.get('/sources/:sourceId', async (req: AuthenticatedRequest, res: Response, next) => {
   try {
     const doc = await getRepository().findDocumentById(req.params.sourceId);
-    if (!doc || doc.approvalStatus !== 'APPROVED') {
+    if (
+      !doc ||
+      doc.approvalStatus !== 'APPROVED' ||
+      (req.user!.role === 'STUDENT' && ![req.user!.registeredCourseId, 'ALL', null, undefined].includes(doc.courseId))
+    ) {
       sendError(res, 404, 'NOT_FOUND', 'Verified source not found.');
       return;
     }
@@ -205,7 +210,10 @@ documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) 
         ? all
         : role === 'TEACHER'
           ? all.filter((d) => d.approvalStatus === 'APPROVED' || d.submittedBy === userId)
-          : all.filter((d) => d.approvalStatus === 'APPROVED');
+          : all.filter((d) =>
+              d.approvalStatus === 'APPROVED' &&
+              [req.user!.registeredCourseId, 'ALL', null, undefined].includes(d.courseId),
+            );
     sendSuccess(
       res,
       { documents: visible.map(toPublicDocument) },
