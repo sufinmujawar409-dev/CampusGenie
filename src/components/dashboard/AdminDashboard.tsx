@@ -936,8 +936,6 @@ export function AdminDashboard({
             )}
           </section>
 
-          <StudentRosterPanel courses={academicCourses} enabled={isLiveAdmin} />
-
           {/* Legacy document course classification */}
           <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
             <div className="flex items-center gap-2 border-b border-[var(--line)] pb-3">
@@ -1053,6 +1051,11 @@ export function AdminDashboard({
             </div>
           </section>
         </div>
+      </div>
+
+      {/* Full-width roster workspace uses the space below the governance columns. */}
+      <div className="mt-5 w-full">
+        <StudentRosterPanel courses={academicCourses} enabled={isLiveAdmin} />
       </div>
         </>
       )}
