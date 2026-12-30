@@ -494,6 +494,46 @@ async function main() {
       assert.ok(adminVisibleIds.includes(id), `Admin must see ${id}`);
     }
     console.log('  OK [9A-3]: Assigned teacher course scope and Admin-wide document visibility verified.');
+    const teacherOwnOtherCourseId = 'doc-teacher-own-bba';
+    await repo.createDocument({
+      id: teacherOwnOtherCourseId,
+      collegeId: COLLEGE_ID,
+      title: 'Teacher-owned BBA source outside assignment',
+      description: 'A teacher-owned document must still obey assigned course scope.',
+      documentType: 'Handbook',
+      courseId: bba.id,
+      sourceType: 'MANUAL',
+      submittedBy: teacher.user.id,
+      approvalStatus: 'APPROVED',
+      processingState: 'INDEXED',
+      currentVersionId: 'ver-teacher-own-bba',
+      versions: [{
+        versionId: 'ver-teacher-own-bba',
+        versionNumber: 1,
+        fileName: 'teacher-bba.txt',
+        mimeType: 'text/plain',
+        fileSizeBytes: 20,
+        checksumSha256: null,
+        storageKey: 'manual/teacher-bba',
+        submittedBy: teacher.user.id,
+        approvalStatus: 'APPROVED',
+        scanStatus: 'CLEAN',
+        processingState: 'INDEXED',
+        reviewedBy: admin.user.id,
+        reviewedAt: scopeNow,
+        rejectionReason: null,
+        isCurrentApproved: true,
+        createdAt: scopeNow,
+      }],
+      createdAt: scopeNow,
+      updatedAt: scopeNow,
+    });
+    assert.equal(
+      (await api(baseUrl, 'GET', '/knowledge/sources/doc-teacher-own-bba', teacher.token)).status,
+      404,
+      'Teacher must not preview even their own document when its course is not assigned',
+    );
+    console.log('  OK [9A-4]: Teacher-owned source previews also obey assigned course scope.');
     // 9B. Vector-search candidates must be course-filtered before RAG passage verification.
     const ragChunks = scopedDocs.map((item, index) => ({
       id: `chk-${item.id}`,
