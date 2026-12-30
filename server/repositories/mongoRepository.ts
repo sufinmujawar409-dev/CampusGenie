@@ -1076,7 +1076,7 @@ export class MongoRepository implements CampusGenieRepository {
         collegeId: COLLEGE_ID,
         documentId,
         approvalStatus: 'PENDING',
-        scanStatus: { $in: ['CLEAN', 'NOT_SCANNED_PREVIEW'] },
+        scanStatus: { $in: ['CLEAN', 'NOT_SCANNED_PREVIEW', 'SCAN_FAILED'] },
         isCurrentApproved: false,
         $and: [
           {
