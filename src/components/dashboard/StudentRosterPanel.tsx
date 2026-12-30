@@ -450,7 +450,9 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
           </label>
         </div>
         <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[1040px] text-left text-xs"><thead><tr className="border-b border-[var(--line)] text-[var(--muted)]"><th className="py-2">Registration Number</th><th>Name</th><th>Course</th><th>Semester</th><th>Academic Year</th><th>Roster Email</th><th>Account</th><th>Last Login</th><th>Eligibility</th><th>Action</th></tr></thead><tbody>{visibleRecords.map((record) => {
-            const account = studentUsers.find((user) => user.collegeStudentId === record.id);
+            const account = studentUsers.find((user) =>
+              user.collegeStudentId?.trim().toLowerCase() === record.id.toLowerCase(),
+            );
             return <tr key={record.id} className="border-b border-[var(--line)]"><td className="py-2 font-mono">{record.id}</td><td>{record.fullName}</td><td>{courses.find((course) => course.id === record.courseId)?.code ?? 'Course unavailable'}</td><td>{record.semesterNumber ? `Sem ${record.semesterNumber}` : 'Not assigned'}</td><td>{record.academicYear || '—'}</td><td>{record.email || '—'}</td><td>{account ? account.accountStatus : 'Not registered'}</td><td>{account?.lastLoginAt ? new Date(account.lastLoginAt).toLocaleString() : 'Never'}</td><td>{record.isEligible ? 'Eligible' : 'Disabled'}</td><td><button type="button" disabled={busy || !record.semesterId} onClick={() => void toggleEligibility(record)} className="text-[var(--accent)] underline disabled:opacity-40">{record.isEligible ? 'Deactivate' : 'Reactivate'}</button></td></tr>;
           })}</tbody></table>
           {visibleRecords.length === 0 && <p className="py-4 text-xs text-[var(--muted)]">No student records match these filters.</p>}</div>
