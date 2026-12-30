@@ -692,6 +692,67 @@ async function main() {
     assert.equal(unassignedVector.results.length, 0);
     console.log('  OK [9B]: Course isolation enforced at vector-search candidate stage.');
 
+    // 9A-5. Uploaded PDFs cannot be approved until malware scan status is CLEAN.
+    const pendingPdfAt = new Date().toISOString();
+    await repo.createDocument({
+      id: 'doc-pdf-awaiting-scan',
+      collegeId: COLLEGE_ID,
+      title: 'PDF awaiting malware scan',
+      description: 'Must remain pending until a clean scan is recorded.',
+      documentType: 'Handbook',
+      courseId: bca.id,
+      sourceType: 'PDF',
+      submittedBy: teacher.user.id,
+      approvalStatus: 'PENDING',
+      processingState: 'PENDING_APPROVAL',
+      currentVersionId: 'ver-pdf-awaiting-scan',
+      retiredAt: null,
+      retiredBy: null,
+      lastErrorCode: null,
+      versions: [{
+        versionId: 'ver-pdf-awaiting-scan',
+        versionNumber: 1,
+        fileName: 'pending-handbook.pdf',
+        mimeType: 'application/pdf',
+        fileSizeBytes: 128,
+        checksumSha256: 'a'.repeat(64),
+        storageKey: 'quarantine/kle-bca-gokak/doc-pdf-awaiting-scan/ver-pdf-awaiting-scan.pdf',
+        submittedBy: teacher.user.id,
+        approvalStatus: 'PENDING',
+        scanStatus: 'NOT_SCANNED_PREVIEW',
+        processingState: 'PENDING_APPROVAL',
+        scanEngine: null,
+        scannedAt: null,
+        secondScannedAt: null,
+        embeddingModel: null,
+        embeddingDimensions: null,
+        pageCount: null,
+        chunkCount: null,
+        lastErrorCode: null,
+        retentionExpiresAt: null,
+        reviewedBy: null,
+        reviewedAt: null,
+        rejectionReason: null,
+        isCurrentApproved: false,
+        createdAt: pendingPdfAt,
+      }],
+      createdAt: pendingPdfAt,
+      updatedAt: pendingPdfAt,
+    });
+    assert.equal(
+      (await api(baseUrl, 'POST', '/admin/documents/doc-pdf-awaiting-scan/approve', teacher.token)).status,
+      403,
+      'Teachers must never access the Admin document approval endpoint',
+    );
+    const unscannedApproval = await api(
+      baseUrl, 'POST', '/admin/documents/doc-pdf-awaiting-scan/approve', admin.token,
+    );
+    assert.equal(unscannedApproval.status, 409,
+      'Admin must not approve an uploaded PDF before malware scan status is CLEAN');
+    assert.equal((await repo.findDocumentById('doc-pdf-awaiting-scan'))?.approvalStatus, 'PENDING',
+      'Unscanned PDF must remain pending');
+    console.log('  OK [9A-5]: Admin-only PDF approval fails closed until malware scan is CLEAN.');
+
     // 9B. Legacy document classification is Admin-only and updates document + chunk scope.
     const legacyNow = new Date().toISOString();
     await repo.createDocument({
