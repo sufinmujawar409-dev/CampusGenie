@@ -515,4 +515,15 @@ export class ClamAvScannerAdapter implements MalwareScannerAdapter {
   }
 }
 
-export const malwareScanner: MalwareScannerAdapter = new ClamAvScannerAdapter();
+let activeMalwareScanner: MalwareScannerAdapter = new ClamAvScannerAdapter();
+
+export const malwareScanner: MalwareScannerAdapter = {
+  provider: 'clamav',
+  isConfigured: () => activeMalwareScanner.isConfigured(),
+  scanBuffer: (buffer, options) => activeMalwareScanner.scanBuffer(buffer, options),
+};
+
+/** Test-only scanner injection. Production code always uses the real ClamAV adapter. */
+export function configureMalwareScannerForTest(adapter: MalwareScannerAdapter | null): void {
+  activeMalwareScanner = adapter ?? new ClamAvScannerAdapter();
+}
