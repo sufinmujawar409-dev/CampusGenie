@@ -179,7 +179,7 @@ export interface CampusGenieRepository {
       reviewedBy: string;
       reviewedAt: string;
       promotedStorageKey: string;
-      secondScannedAt: string;
+      secondScannedAt: string | null;
       scanEngine: string;
     },
   ): Promise<DocumentEntity | null>;
