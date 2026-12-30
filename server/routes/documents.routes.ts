@@ -514,7 +514,7 @@ documentsRouter.post(
         action: 'DOCUMENT_METADATA_SUBMITTED',
         targetType: 'DOCUMENT',
         targetId: docId,
-        summary: `Submitted PDF metadata (${parsed.documentType}) pending review; GCS storage and ClamAV scanner are not connected yet.`,
+        summary: `Submitted PDF metadata (${parsed.documentType}) pending review; no PDF file was uploaded in this request.`,
         requestId: req.requestId,
       });
 
@@ -525,7 +525,7 @@ documentsRouter.post(
           liveStorageConnected: false,
           malwareScannerConnected: false,
         },
-        'Document metadata submitted for approval (no live PDF upload, GCS storage, or ClamAV scan in Stage 7A).',
+        'Document metadata submitted for approval. No PDF file was uploaded in this request, and malware scanning is not required.',
         201,
       );
     } catch (err) {
