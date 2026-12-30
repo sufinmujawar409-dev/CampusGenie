@@ -586,15 +586,41 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
       tokenVersion: 1, createdAt: now, updatedAt: now, lastLoginAt: null,
       collegeStudentId, registeredCourseId: roster.courseId, emailVerifiedAt: null,
     };
-    await repo.createUser(user);
     const otp = String(crypto.randomInt(100000, 1000000));
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex');
+
+    // Persist the verification token before the inactive account. If token storage fails,
+    // no unusable student account is left behind. If account creation fails, invalidate
+    // the token so it cannot shadow a later registration attempt.
     await repo.saveAdminSetupToken({
-      tokenHash: crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex'), purpose: 'STUDENT_EMAIL_VERIFY',
+      tokenHash, purpose: 'STUDENT_EMAIL_VERIFY',
       email, userId: user.id, invitedBy: null, createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
       failedAttempts: 0, resendCount: 0, lastSentAt: now,
     });
-    await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
+    try {
+      await repo.createUser(user);
+    } catch (createError) {
+      await repo.consumeAdminSetupToken(tokenHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY').catch(() => null);
+      throw createError;
+    }
+
+    try {
+      await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
+    } catch (deliveryError) {
+      await recordAudit({
+        actorUserId: user.id, actorRole: 'STUDENT', action: 'STUDENT_REGISTRATION_EMAIL_FAILED',
+        targetType: 'USER', targetId: user.id,
+        summary: 'Student registration email delivery failed; account remains inactive and can request a replacement OTP after the cooldown.',
+        requestId: req.requestId,
+      });
+      if (deliveryError instanceof EmailDeliveryError) {
+        sendError(res, deliveryError.statusCode, 'SERVER_ERROR', 'Your account is saved but not activated. Email delivery failed; request a new verification code after 60 seconds.');
+      } else {
+        sendError(res, 502, 'SERVER_ERROR', 'Your account is saved but not activated. Email delivery failed; request a new verification code after 60 seconds.');
+      }
+      return;
+    }
     await recordAudit({
       actorUserId: user.id, actorRole: 'STUDENT', action: 'STUDENT_REGISTRATION_PENDING_EMAIL_VERIFICATION',
       targetType: 'USER', targetId: user.id, summary: 'Roster-matched student registration awaiting email OTP verification.',
@@ -645,7 +671,23 @@ authRouter.post('/resend-student-email-otp', sensitiveActionLimiter, async (req:
       await repo.rollbackStudentEmailOtpResend(latest.tokenHash, now, latest.lastSentAt ?? latest.createdAt, latest.resendCount ?? 0).catch(() => false);
       throw saveError;
     }
-    await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
+    try {
+      await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
+    } catch (deliveryError) {
+      await recordAudit({
+        actorUserId: user.id, actorRole: 'STUDENT', action: 'STUDENT_OTP_RESEND_EMAIL_FAILED',
+        targetType: 'USER', targetId: user.id,
+        summary: 'Replacement student OTP was stored but email delivery failed; another resend is available after the cooldown.',
+        requestId: req.requestId,
+      });
+      sendError(
+        res,
+        deliveryError instanceof EmailDeliveryError ? deliveryError.statusCode : 502,
+        'SERVER_ERROR',
+        'The replacement code could not be delivered. Your account remains inactive; try resending after 60 seconds.',
+      );
+      return;
+    }
     sendSuccess(res, { verificationRequired: true, emailHint: maskEmailHint(email) }, 'A new verification code has been sent.', 202);
   } catch (err) { next(err); }
 });
