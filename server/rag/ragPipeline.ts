@@ -234,10 +234,10 @@ export async function retrieveApprovedPassages(
   const repo = getRepository();
   const { results } = await repo.searchApprovedChunksByVector({
     queryVector: queryEmbedding.vector,
-    // Over-fetch before the authoritative parent-document course check below.
-    topK: Math.max(topK * (options?.courseIds ? 10 : 2), 8),
+    topK: Math.max(topK * 2, 8),
     minSimilarity,
     documentTypes: options?.documentTypes,
+    courseIds: options?.courseIds,
   });
 
   if (results.length === 0) {
