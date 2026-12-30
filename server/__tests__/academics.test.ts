@@ -312,7 +312,7 @@ async function main() {
     const bcomSubjectStudent = await makeUser(repo, 'usr-stu-bcom-subject', 'bcom-subject@kle.edu', 'STUDENT');
     await repo.updateUser(bcomSubjectStudent.user.id, { registeredCourseId: bcom.id, updatedAt: new Date().toISOString() });
     assert.equal(
-      (await api(baseUrl, 'GET', `/academics/subjects/${createdSubjectId}`, bbaSubjectStudent.token)).status,
+      (await api(baseUrl, 'GET', `/academics/subjects/${createdSubjectId}`, bcomSubjectStudent.token)).status,
       404,
       'Student cannot read another course subject by its direct ID',
     );
