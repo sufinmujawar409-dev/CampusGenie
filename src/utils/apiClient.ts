@@ -28,7 +28,10 @@ export interface PublicUser {
   createdAt: string;
   updatedAt: string;
   lastLoginAt: string | null;
+  collegeStudentId?: string | null;
   registeredCourseId?: string | null;
+  registeredSemesterId?: string | null;
+  registeredAcademicYear?: string | null;
   assignedCourseIds?: string[];
 }
 
