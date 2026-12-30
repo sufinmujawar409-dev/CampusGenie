@@ -1,7 +1,7 @@
 import { getRepository } from '../repositories';
 import { AppError } from '../utils/apiResponse';
 import { getGeminiClient, resolveGenerationModel } from '../ai/geminiClient';
-import { ExtractedPdfPage } from '../rag/contracts';
+import type { ExtractedPdfPage } from '../rag/contracts';
 import {
   SyllabusExtractionDraft,
   validateSyllabusExtraction,
@@ -107,7 +107,7 @@ export async function extractSyllabusFromTextPages(params: {
     throw new AppError(
       413,
       'QUOTA_EXCEEDED',
-      'This syllabus is too large for one extraction request. It has been held for processing in smaller sections; no syllabus data was published.',
+      'This syllabus is too large for one extraction request. Split it into smaller text-based semester PDFs and upload again; no syllabus data was published.',
     );
   }
 
