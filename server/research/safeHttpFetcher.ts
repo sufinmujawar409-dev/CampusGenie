@@ -89,7 +89,7 @@ export function isOfficialHostAllowed(hostname: string): boolean {
 export function isPrivateOrReservedIp(ipRaw: string): boolean {
   const ip = ipRaw.trim().toLowerCase();
   if (!ip) return true;
-  if (isProhibitedScannerIp(ip)) return true;
+  if (isProhibitedNetworkIp(ip)) return true;
 
   if (net.isIPv4(ip)) {
     const parts = ip.split('.').map(Number);
