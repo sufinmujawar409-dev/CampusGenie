@@ -1157,11 +1157,11 @@ export function KnowledgeCenterView({
               Pending Admin Approval Queue ({pendingCount})
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
-              Review pending manual entries and official PDFs. Approving an entry promotes it to verified status for future RAG indexing.
+              Review pending college knowledge entries here. Official syllabus PDFs are managed separately in Syllabus Management.
             </p>
           </div>
 
-          {documents.filter((d) => d.approvalStatus === 'PENDING').length === 0 ? (
+          {documents.filter((d) => d.approvalStatus === 'PENDING' && d.documentType !== 'Syllabus').length === 0 ? (
             <div className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-8 text-center text-xs text-[var(--muted)]">
               <ShieldCheck className="mx-auto mb-2 h-7 w-7 text-[var(--teal)]" />
               <span>No pending knowledge submissions require review at this time.</span>
@@ -1169,7 +1169,7 @@ export function KnowledgeCenterView({
           ) : (
             <div className="space-y-3">
               {documents
-                .filter((d) => d.approvalStatus === 'PENDING')
+                .filter((d) => d.approvalStatus === 'PENDING' && d.documentType !== 'Syllabus')
                 .map((doc) => {
                   const currentVer = doc.versions.find((v) => v.versionId === doc.currentVersionId);
                   return (
