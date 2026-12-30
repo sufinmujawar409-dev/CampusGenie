@@ -9,7 +9,7 @@ import { processApprovedDocument } from '../rag/ragPipeline';
 import { getRepository } from '../repositories';
 import { validatePdfBuffer } from '../security/pdfValidator';
 import { getObjectStorage } from '../storage';
-import { COLLEGE_ID } from '../types/domain';
+import { COLLEGE_ID, SyllabusVersionEntity } from '../types/domain';
 import { AppError, MISSING_DOC_MESSAGE, sendError, sendSuccess } from '../utils/apiResponse';
 import { recordAudit } from '../utils/helpers';
 import { toPublicDocument } from '../utils/security';
@@ -701,6 +701,138 @@ documentsRouter.post(
           publicationStatus: 'NOT_PUBLISHED',
         },
         'Syllabus extraction preview created. No Academic Hub records were changed.',
+      );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Save validated AI extraction as pending semester versions. This never publishes or changes the current Academic Hub syllabus.
+documentsRouter.post(
+  '/:id/syllabus-import-draft',
+  sensitiveActionLimiter,
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const repo = getRepository();
+      const document = await repo.findDocumentById(req.params.id);
+      if (!document || document.collegeId !== COLLEGE_ID) {
+        sendError(res, 404, 'NOT_FOUND', 'Syllabus document not found.');
+        return;
+      }
+      if (document.documentType !== 'Syllabus' || !document.courseId || document.courseId === 'ALL') {
+        sendError(res, 422, 'VALIDATION_ERROR', 'Select a course and upload this file as a Syllabus document before saving an extraction.');
+        return;
+      }
+      if (document.approvalStatus === 'REJECTED') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'A rejected syllabus PDF cannot be imported.');
+        return;
+      }
+
+      const course = await repo.findAcademicCourseById(document.courseId);
+      if (!course || course.collegeId !== COLLEGE_ID) {
+        sendError(res, 422, 'VALIDATION_ERROR', 'The syllabus document is not linked to a valid CampusGenie course.');
+        return;
+      }
+      const documentVersion = document.versions.find((item) =>
+        item.versionId === document.currentVersionId && item.approvalStatus !== 'REJECTED',
+      );
+      if (!documentVersion || documentVersion.mimeType !== 'application/pdf') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'The current syllabus PDF version could not be found.');
+        return;
+      }
+
+      const storage = getObjectStorage();
+      if (!storage.isConfigured()) {
+        sendError(res, 503, 'SERVER_ERROR', 'Private document storage is unavailable.');
+        return;
+      }
+      const stream = await storage.getObjectStream(documentVersion.storageKey);
+      const buffers: Buffer[] = [];
+      let totalBytes = 0;
+      for await (const chunk of stream) {
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        totalBytes += buffer.length;
+        if (totalBytes > env.maxPdfBytes) {
+          stream.destroy();
+          throw new AppError(413, 'FILE_NOT_ALLOWED', 'The stored syllabus PDF exceeds the configured size limit.');
+        }
+        buffers.push(buffer);
+      }
+
+      const extractedPdf = await pdfExtractor.extractTextPages(Buffer.concat(buffers, totalBytes));
+      const result = await extractSyllabusFromTextPages({
+        courseCode: course.code,
+        pages: extractedPdf.pages,
+      });
+
+      const savedVersions: SyllabusVersionEntity[] = [];
+      for (const semester of result.extraction.semesters) {
+        const existingForDocument = await repo.listSyllabusVersions({
+          courseId: course.id,
+          semesterNumber: semester.semesterNumber,
+          documentId: document.id,
+        });
+        const duplicate = existingForDocument.find((item) => item.documentVersionId === documentVersion.versionId);
+        if (duplicate) {
+          savedVersions.push(duplicate);
+          continue;
+        }
+
+        const history = await repo.listSyllabusVersions({
+          courseId: course.id,
+          semesterNumber: semester.semesterNumber,
+        });
+        const nextVersionNumber = history.reduce(
+          (highest, item) => Math.max(highest, item.versionNumber),
+          0,
+        ) + 1;
+        const now = new Date().toISOString();
+        const version: SyllabusVersionEntity = {
+          id: `syllabus-ver-${crypto.randomUUID()}`,
+          collegeId: COLLEGE_ID,
+          documentId: document.id,
+          documentVersionId: documentVersion.versionId,
+          courseId: course.id,
+          semesterNumber: semester.semesterNumber,
+          versionNumber: nextVersionNumber,
+          status: 'PENDING_REVIEW',
+          sourceLanguage: result.extraction.sourceLanguage,
+          semester,
+          createdBy: req.user!.id,
+          createdAt: now,
+          publishedBy: null,
+          publishedAt: null,
+          archivedAt: null,
+        };
+        savedVersions.push(await repo.createSyllabusVersion(version));
+      }
+
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'SYLLABUS_IMPORT_DRAFT_SAVED',
+        targetType: 'DOCUMENT',
+        targetId: document.id,
+        summary: `Saved ${savedVersions.length} pending semester version(s) for ${course.code}. Existing published syllabus records were not changed.`,
+        requestId: req.requestId,
+      });
+
+      sendSuccess(
+        res,
+        {
+          documentId: document.id,
+          documentTitle: document.title,
+          course: { id: course.id, code: course.code, name: course.name },
+          pageCount: extractedPdf.pageCount,
+          model: result.model,
+          warnings: result.extraction.warnings,
+          versions: savedVersions,
+          publicationStatus: 'NOT_PUBLISHED',
+        },
+        'Syllabus extraction saved as pending semester version(s). Existing published syllabus remains unchanged.',
+        201,
       );
     } catch (err) {
       next(err);
