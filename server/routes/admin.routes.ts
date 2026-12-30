@@ -83,6 +83,13 @@ adminRouter.put(
     try {
       const parsed = studentRosterImportSchema.parse(req.body);
       const repo = getRepository();
+      const activeCourses = await repo.listAcademicCourses({ status: 'ACTIVE' });
+      const activeCourseIds = new Set(activeCourses.map((course) => course.id));
+      const unknownCourse = parsed.records.find((item) => !activeCourseIds.has(item.courseId.trim()));
+      if (unknownCourse) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Every roster courseId must match an active course in the Academic Hub.');
+        return;
+      }
       const now = new Date().toISOString();
       const records = parsed.records.map((item) => ({
         id: item.collegeStudentId.trim().toUpperCase(),
