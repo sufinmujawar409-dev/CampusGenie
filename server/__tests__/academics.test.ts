@@ -209,6 +209,28 @@ async function main() {
     });
     assert.equal(blockedManual.status, 403, 'Teacher must not submit knowledge for an unassigned course');
     console.log('  OK [5C]: Teacher manual knowledge submissions enforce assigned course scope.');
+    const allowedMetadata = await api(baseUrl, 'POST', '/documents', teacher.token, {
+      title: 'BCA metadata submission',
+      description: 'Metadata-only BCA PDF submission for access-control testing.',
+      documentType: 'Syllabus',
+      courseId: bca.id,
+      fileName: 'bca-syllabus.pdf',
+      mimeType: 'application/pdf',
+      fileSizeBytes: 1024,
+    });
+    assert.equal(allowedMetadata.status, 201, 'Teacher may submit metadata for an assigned course');
+    assert.equal(allowedMetadata.json?.data.document.courseId, bca.id);
+    const blockedMetadata = await api(baseUrl, 'POST', '/documents', teacher.token, {
+      title: 'B.Com metadata submission',
+      description: 'Metadata-only B.Com PDF submission must be blocked.',
+      documentType: 'Syllabus',
+      courseId: bcom.id,
+      fileName: 'bcom-syllabus.pdf',
+      mimeType: 'application/pdf',
+      fileSizeBytes: 1024,
+    });
+    assert.equal(blockedMetadata.status, 403, 'Teacher must not submit metadata for an unassigned course');
+    console.log('  OK [5D]: Metadata-only document submissions enforce assigned course scope.');
 
 
 
