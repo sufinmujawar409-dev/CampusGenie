@@ -45,11 +45,12 @@ function parseRosterCsv(csv: string): Array<{ collegeStudentId: string; fullName
     const collegeStudentId = cells[idIndex] ?? '';
     const fullName = cells[nameIndex] ?? '';
     const courseId = cells[courseIndex] ?? '';
-    const key = collegeStudentId.trim().toUpperCase();
-    if (!key || !fullName.trim() || !courseId.trim()) throw new Error(`Row ${rowIndex + 2} is missing a required value.`);
-    if (seen.has(key)) throw new Error(`Duplicate student ID in CSV: ${key}`);
+    const exactId = collegeStudentId.trim();
+    if (!exactId || !fullName.trim() || !courseId.trim()) throw new Error(`Row ${rowIndex + 2} is missing a required value.`);
+    const key = exactId.toLowerCase();
+    if (seen.has(key)) throw new Error(`Duplicate or case-only duplicate Registration Number in CSV: ${exactId}`);
     seen.add(key);
-    return { collegeStudentId: key, fullName: fullName.trim(), courseId: courseId.trim(), isEligible: true };
+    return { collegeStudentId: exactId, fullName: fullName.trim(), courseId: courseId.trim(), isEligible: true };
   });
 }
 
