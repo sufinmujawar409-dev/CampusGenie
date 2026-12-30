@@ -171,6 +171,7 @@ export async function isEmailDeliveryConfiguredAsync(): Promise<boolean> {
 export interface EmailService {
   isConfigured(): boolean;
   isConfiguredAsync(): Promise<boolean>;
+  sendStudentEmailOtp(params: { to: string; otp: string; expiresAt: string }): Promise<EmailSendResult>;
   sendAdminBootstrapVerificationEmail(params: {
     to: string;
     verificationUrl: string;
@@ -388,6 +389,24 @@ export const emailService: EmailService = {
 
   async isConfiguredAsync(): Promise<boolean> {
     return isEmailDeliveryConfiguredAsync();
+  },
+
+  async sendStudentEmailOtp(params): Promise<EmailSendResult> {
+    const provider = await getActiveEmailProviderAsync();
+    if (provider === 'none') throw new EmailDeliveryError('SMTP_NOT_CONFIGURED', 'Student email verification is not configured on the server.', 503);
+    const recipient = params.to.trim().toLowerCase();
+    if (!extractValidEmail(recipient) || !/^\\d{6}$/.test(params.otp)) throw new EmailDeliveryError('INVALID_EMAIL_INPUT', 'Invalid student verification email details.', 400);
+    const subject = 'CampusGenie — Student Email Verification Code';
+    const expiry = new Date(params.expiresAt).toUTCString();
+    const text = `Your CampusGenie student verification code is ${params.otp}. It expires at ${expiry}. Do not share this code.`;
+    const html = `<div style=\"font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px\"><h2>Verify your CampusGenie email</h2><p>Your one-time verification code is:</p><p style=\"font-size:30px;font-weight:bold;letter-spacing:8px\">${params.otp}</p><p>This code expires at ${escapeHtml(expiry)}. Do not share it.</p></div>`;
+    if (provider === 'gmail-oauth') return sendViaGmailApi({ to: recipient, subject, text, html });
+    const config = getActiveSmtpConfig();
+    if (!config) throw new EmailDeliveryError('SMTP_NOT_CONFIGURED', 'Student email verification is not configured on the server.', 503);
+    try {
+      const info = await getTransporter(config).sendMail({ from: config.from.trim(), to: recipient, subject, text, html, disableFileAccess: true, disableUrlAccess: true });
+      return { messageId: typeof info?.messageId === 'string' ? info.messageId : null, provider: 'smtp' };
+    } catch { throw new EmailDeliveryError('SMTP_DELIVERY_FAILED', 'Could not deliver the student verification email.', 502); }
   },
 
   async sendAdminBootstrapVerificationEmail(params): Promise<EmailSendResult> {
