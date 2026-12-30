@@ -1,4 +1,4 @@
-import type { SyllabusSemesterDraft } from '../academics/syllabusSchema';
+import type { SyllabusExtractionDraft, SyllabusSemesterDraft } from '../academics/syllabusSchema';
 
 export const COLLEGE_ID = 'kle-bca-gokak' as const;
 
@@ -477,7 +477,7 @@ export interface SyllabusVersionEntity {
   semesterNumber: number;
   versionNumber: number;
   status: SyllabusVersionStatus;
-  sourceLanguage: SyllabusSemesterDraft extends never ? never : 'English' | 'Kannada' | 'Hindi' | 'Other' | 'Unknown';
+  sourceLanguage: SyllabusExtractionDraft['sourceLanguage'];
   semester: SyllabusSemesterDraft;
   createdBy: string;
   createdAt: string;
