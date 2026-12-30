@@ -392,43 +392,102 @@ documentsRouter.post(
         );
       }
 
-      const queuedAt = new Date().toISOString();
-      const updated = await repo.updateDocumentProcessingState(docId, versionId, {
+      let finalDocument = await repo.updateDocumentProcessingState(docId, versionId, {
         processingState: 'PENDING_APPROVAL',
         scanStatus: 'NOT_SCANNED_PREVIEW',
         scanEngine: null,
         scannedAt: null,
         lastErrorCode: null,
-        updatedAt: queuedAt,
+        updatedAt: new Date().toISOString(),
       });
-      if (!updated) {
-        throw new AppError(503, 'SERVER_ERROR', 'Failed to queue uploaded PDF for Admin approval.');
+      if (!finalDocument) {
+        throw new AppError(503, 'SERVER_ERROR', 'Failed to queue uploaded PDF.');
       }
 
-      await recordAudit({
-        actorUserId: req.user!.id,
-        actorRole: req.user!.role,
-        action: 'DOCUMENT_UPLOADED_PENDING_APPROVAL',
-        targetType: 'DOCUMENT',
-        targetId: docId,
-        summary: `Uploaded PDF (${parsedMeta.documentType}, ${storedRef.sizeBytes} bytes) to private quarantine; no malware scan was performed; awaiting Admin approval.`,
-        requestId: req.requestId,
-      });
+      let indexing: { state: string; chunkCount: number; pageCount: number; error: string | null } | null = null;
+      if (req.user!.role === 'ADMIN') {
+        // Admin uploads bypass the approval queue. The PDF was structurally validated
+        // before storage; this workflow does not claim to perform a malware scan.
+        const approvalLock = crypto.randomUUID();
+        const claimed = await repo.claimDocumentApproval(docId, versionId, approvalLock, new Date().toISOString());
+        if (!claimed) {
+          throw new AppError(409, 'VALIDATION_ERROR', 'New Admin document could not be promoted automatically.');
+        }
+        const promoted = await storage.promoteToApproved({
+          quarantineKey: storedRef.storageKey,
+          collegeId: COLLEGE_ID,
+          documentId: docId,
+          versionId,
+        });
+        const reviewedAt = new Date().toISOString();
+        const approved = await repo.finalizeDocumentApproval(docId, versionId, approvalLock, {
+          reviewedBy: req.user!.id,
+          reviewedAt,
+          promotedStorageKey: promoted.storageKey,
+          secondScannedAt: null,
+          scanEngine: 'NOT_PERFORMED',
+        });
+        if (!approved) {
+          throw new AppError(409, 'VALIDATION_ERROR', 'Admin upload was stored but automatic approval could not be finalized.');
+        }
+        let ragResult: Awaited<ReturnType<typeof processApprovedDocument>> | null = null;
+        let ragError: string | null = null;
+        try {
+          ragResult = await processApprovedDocument(docId, versionId);
+        } catch (error) {
+          ragError = error instanceof Error ? error.message : String(error);
+          console.error(`[RAG Pipeline] Failed processing Admin-uploaded PDF ${docId}:`, ragError);
+        }
+        const fresh = (await repo.findDocumentById(docId)) ?? approved;
+        const freshVersion = fresh.versions.find((version) => version.versionId === versionId);
+        finalDocument = fresh;
+        indexing = {
+          state: freshVersion?.processingState ?? 'INDEXING_FAILED',
+          chunkCount: ragResult?.chunkCount ?? 0,
+          pageCount: ragResult?.pageCount ?? 0,
+          error: ragError,
+        };
+        await recordAudit({
+          actorUserId: req.user!.id,
+          actorRole: 'ADMIN',
+          action: freshVersion?.processingState === 'INDEXED' ? 'DOCUMENT_ADMIN_AUTO_APPROVED' : 'DOCUMENT_ADMIN_AUTO_APPROVED_INDEX_FAILED',
+          targetType: 'DOCUMENT',
+          targetId: docId,
+          summary: freshVersion?.processingState === 'INDEXED'
+            ? `Admin upload auto-approved and indexed (${ragResult?.chunkCount ?? 0} chunks).`
+            : 'Admin upload auto-approved; RAG indexing needs retry.',
+          requestId: req.requestId,
+        });
+      } else {
+        await recordAudit({
+          actorUserId: req.user!.id,
+          actorRole: 'TEACHER',
+          action: 'DOCUMENT_UPLOADED_PENDING_APPROVAL',
+          targetType: 'DOCUMENT',
+          targetId: docId,
+          summary: `Teacher uploaded PDF (${parsedMeta.documentType}, ${storedRef.sizeBytes} bytes) to private quarantine; awaiting Admin approval.`,
+          requestId: req.requestId,
+        });
+      }
 
       sendSuccess(
         res,
         {
-          document: toPublicDocument(updated),
+          document: toPublicDocument(finalDocument),
           uploadSummary: {
             checksumSha256: validated.checksumSha256,
             fileSizeBytes: storedRef.sizeBytes,
-            quarantined: true,
+            quarantined: req.user!.role === 'TEACHER',
             scanStatus: 'NOT_SCANNED_PREVIEW',
-            processingState: 'PENDING_APPROVAL',
-            readyForApproval: true,
+            approvalStatus: req.user!.role === 'ADMIN' ? 'APPROVED' : 'PENDING',
+            processingState: indexing?.state ?? 'PENDING_APPROVAL',
+            readyForApproval: req.user!.role === 'TEACHER',
+            indexing,
           },
         },
-        'PDF uploaded to private quarantine and queued for Admin approval. No malware scan is required.',
+        req.user!.role === 'ADMIN'
+          ? 'PDF uploaded and automatically approved; RAG indexing started.'
+          : 'PDF uploaded to private quarantine and queued for Admin approval. No malware scan is required.',
         201,
       );
     } catch (err) {
