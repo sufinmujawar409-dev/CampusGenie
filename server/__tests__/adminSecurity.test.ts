@@ -595,11 +595,35 @@ async function runTests() {
       const studentEmail = 'otp.flow.student@gmail.com';
       const studentId = 'CG-OTP-001';
       const rosterNow = new Date().toISOString();
+      const existingSemester = (await repo.listAcademicSemestersByCourse(courseId))
+        .find((semester) => semester.semesterNumber === 1 && semester.academicYear === '2026-27');
+      const registeredSemester = existingSemester ?? await repo.createAcademicSemester({
+        id: 'sem-otp-flow-test',
+        collegeId: COLLEGE_ID,
+        courseId,
+        semesterNumber: 1,
+        name: 'Semester 1',
+        academicYear: '2026-27',
+        syllabusScheme: 'TEST-ROSTER-OTP',
+        publicationStatus: 'APPROVED',
+        verificationStatus: 'VERIFIED_OFFICIAL',
+        sourceInfo: null,
+        submittedBy: initialAdminId,
+        reviewedBy: initialAdminId,
+        reviewedAt: rosterNow,
+        rejectionReason: null,
+        createdAt: rosterNow,
+        updatedAt: rosterNow,
+      });
       await repo.saveStudentRosterRecords([{
         id: studentId,
         collegeId: COLLEGE_ID,
         fullName: 'Asha OTP Student',
         courseId,
+        semesterId: registeredSemester.id,
+        semesterNumber: registeredSemester.semesterNumber,
+        email: 'official-roster@example.test',
+        academicYear: registeredSemester.academicYear,
         isEligible: true,
         createdAt: rosterNow,
         updatedAt: rosterNow,
@@ -631,11 +655,9 @@ async function runTests() {
           {
             method: 'POST',
             body: JSON.stringify({
-              name: 'Asha OTP Student',
               email: studentEmail,
               password: 'StudentPassword#1',
               collegeStudentId: studentId,
-              courseCode: 'BCA',
             }),
           },
           '10.10.0.18',
@@ -648,6 +670,10 @@ async function runTests() {
         assert(pendingStudent);
         assert.equal(pendingStudent.accountStatus, 'DEACTIVATED');
         assert.equal(pendingStudent.emailVerifiedAt, null);
+        assert.equal(pendingStudent.name, 'Asha OTP Student', 'Official roster name must override signup name');
+        assert.equal(pendingStudent.registeredCourseId, courseId);
+        assert.equal(pendingStudent.registeredSemesterId, registeredSemester.id);
+        assert.equal(pendingStudent.registeredAcademicYear, registeredSemester.academicYear);
 
         const wrongOtp = await reqJson(
           baseUrl,
