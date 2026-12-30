@@ -112,7 +112,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
   };
 
   return (
-    <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
+    <section id="admin-student-roster" className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
         <div><h2 className="font-display text-lg font-semibold text-[var(--ink)]">Student Eligibility Roster</h2>
           <p className="mt-1 text-xs text-[var(--muted)]">Only students listed here can register. Their college ID and name must match.</p></div>
