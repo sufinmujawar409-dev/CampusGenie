@@ -718,7 +718,10 @@ export function KnowledgeCenterView({
                             {isAdmin && doc.documentType === 'Syllabus' && doc.approvalStatus === 'PENDING' && (
                               <button
                                 type="button"
-                                onClick={() => setActiveTab('syllabus')}
+                                onClick={() => {
+                                  if (doc.courseId && doc.courseId !== 'ALL') setSyllabusCourseId(doc.courseId);
+                                  setActiveTab('syllabus');
+                                }}
                                 className="inline-flex items-center gap-1 text-[var(--amber)] hover:underline"
                               >
                                 <UploadCloud className="h-3.5 w-3.5" />
