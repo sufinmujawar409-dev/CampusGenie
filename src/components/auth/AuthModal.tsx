@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { ApiError, PublicUser } from '../../utils/apiClient';
+import { apiClient, ApiError, PublicUser } from '../../utils/apiClient';
 import { AmbientMediaBackground } from '../landing/AmbientMediaBackground';
 
 export type AuthTab = 'login' | 'register' | 'forgot' | 'reset';
@@ -112,6 +112,19 @@ export function AuthModal({
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [initialBootstrapAvailable, setInitialBootstrapAvailable] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setInitialBootstrapAvailable(false);
+    void apiClient.get<{ allowed: boolean; configured: boolean; adminExists: boolean; permanentlyDisabled?: boolean }>('/auth/bootstrap-status', { skipAuth: true })
+      .then((status) => {
+        if (active) setInitialBootstrapAvailable(Boolean(status.allowed && status.configured && !status.adminExists && !status.permanentlyDisabled));
+      })
+      .catch(() => { if (active) setInitialBootstrapAvailable(false); });
+    return () => { active = false; };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -746,7 +759,7 @@ export function AuthModal({
                     Forgot password?
                   </button>
 
-                  {loginRole === 'ADMIN' && onOpenAdminSetup && (
+                  {loginRole === 'ADMIN' && onOpenAdminSetup && initialBootstrapAvailable && (
                     <button
                       type="button"
                       disabled={isBusy}
