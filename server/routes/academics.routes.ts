@@ -26,6 +26,7 @@ import {
   updateResearchSourceSchema,
   updateSemesterSchema,
   updateStudentAcademicProfileSchema,
+  assignTeacherCoursesSchema,
   updateSubjectSchema,
 } from '../utils/validation';
 
@@ -534,6 +535,51 @@ academicsRouter.patch(
       });
 
       sendSuccess(res, { subject: updated }, 'Subject updated');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ===== Admin-managed Teacher Course Assignments =====
+
+academicsRouter.put(
+  '/teachers/:teacherId/courses',
+  sensitiveActionLimiter,
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const parsed = assignTeacherCoursesSchema.parse(req.body);
+      const repo = getRepository();
+      const teacher = await repo.findUserById(req.params.teacherId);
+      if (!teacher || teacher.role !== 'TEACHER') {
+        sendError(res, 404, 'NOT_FOUND', 'Teacher account not found.');
+        return;
+      }
+      const uniqueCourseIds = [...new Set(parsed.courseIds)];
+      const courses = await Promise.all(uniqueCourseIds.map((id) => repo.findAcademicCourseById(id)));
+      if (courses.some((course) => !course || course.status !== 'ACTIVE')) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Every assigned course must exist and be active.');
+        return;
+      }
+      const updated = await repo.updateUser(teacher.id, {
+        assignedCourseIds: uniqueCourseIds,
+        updatedAt: new Date().toISOString(),
+      });
+      if (!updated) {
+        sendError(res, 404, 'NOT_FOUND', 'Teacher account not found.');
+        return;
+      }
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'TEACHER_COURSES_ASSIGNED',
+        targetType: 'USER',
+        targetId: teacher.id,
+        summary: `Updated teacher course assignments (${uniqueCourseIds.length} courses).`,
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { teacher: toPublicUser(updated) }, 'Teacher course assignments updated');
     } catch (err) {
       next(err);
     }
