@@ -487,7 +487,7 @@ async function runTests() {
       await repo.updateUser(initialAdminId, { adminFailedAttempts: 0, adminLockedUntil: null });
     });
 
-    await test('8. Student & Teacher logins are unchanged and strictly isolated from Admin privileges', async () => {
+    await test('8. Student signup requires roster details and Teacher remains isolated from Admin privileges', async () => {
       // Role injection rejected on public registration
       const roleInjection = await reqJson(baseUrl, '/auth/register', {
         method: 'POST',
