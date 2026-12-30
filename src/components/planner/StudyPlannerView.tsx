@@ -59,10 +59,10 @@ export function StudyPlannerView({
     }
 
     const allText = [subjectsInput, availableHoursInput, prioritiesInput].join(' ');
-    const language = /[\\u0900-\\u097F]/.test(allText)
     const language = /[\u0900-\u097F]/.test(allText)
-      : /\\b(hai|hain|kya|mujhe|kaise|nahi|chahiye|batao)\\b/i.test(allText)
+      ? 'hi'
       : /\b(hai|hain|kya|mujhe|kaise|nahi|chahiye|batao)\b/i.test(allText)
+        ? 'hinglish'
         : 'en';
 
     setIsGenerating(true);
