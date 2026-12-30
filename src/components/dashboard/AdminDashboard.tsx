@@ -100,6 +100,8 @@ export function AdminDashboard({
   const [teacherCourseDraft, setTeacherCourseDraft] = useState<string[]>([]);
   const [teacherCoursesLoading, setTeacherCoursesLoading] = useState(false);
   const [teacherCoursesSaving, setTeacherCoursesSaving] = useState(false);
+  const [legacyDocuments, setLegacyDocuments] = useState<DocumentRecord[]>([]);
+  const [classifyingDocumentId, setClassifyingDocumentId] = useState<string | null>(null);
 
   const [liveUsers, setLiveUsers] = useState<PublicUser[]>([]);
   const [livePendingDocs, setLivePendingDocs] = useState<BackendPendingDoc[]>([]);
@@ -122,13 +124,14 @@ export function AdminDashboard({
     setLoading(true);
     setLoadError(null);
 
-    const [usersRes, coursesRes, docsRes, logsRes, limitsRes, modelsRes] = await Promise.allSettled([
+    const [usersRes, coursesRes, docsRes, logsRes, limitsRes, modelsRes, allDocsRes] = await Promise.allSettled([
       apiClient.get<{ users: PublicUser[] }>('/admin/users'),
       apiClient.get<{ courses: AcademicCourse[] }>('/academics/courses'),
       apiClient.get<{ documents: BackendPendingDoc[] }>('/admin/documents/pending'),
       apiClient.get<{ logs: BackendAuditLog[] }>('/admin/audit-logs'),
       apiClient.get<{ limits: UsageLimits }>('/admin/usage-limits'),
       apiClient.get<{ config: ModelConfig }>('/admin/model-config'),
+      apiClient.get<{ documents: DocumentRecord[] }>('/documents'),
     ]);
 
     const errors: string[] = [];
@@ -149,6 +152,12 @@ export function AdminDashboard({
       setLivePendingDocs(Array.isArray(docsRes.value?.documents) ? docsRes.value.documents : []);
     } else {
       errors.push('pending documents');
+    }
+
+    if (allDocsRes.status === 'fulfilled') {
+      setLegacyDocuments((allDocsRes.value?.documents ?? []).filter((doc) => !doc.courseId || doc.courseId === 'UNASSIGNED'));
+    } else {
+      errors.push('legacy document classification list');
     }
 
     if (logsRes.status === 'fulfilled') {
@@ -256,6 +265,25 @@ export function AdminDashboard({
       setActionFeedback({ ok: false, text: err instanceof ApiError ? err.message : 'Unable to save teacher course assignments.' });
     } finally {
       setTeacherCoursesSaving(false);
+    }
+  };
+
+  const handleClassifyLegacyDocument = async (document: DocumentRecord, courseId: string) => {
+    if (!isLiveAdmin || classifyingDocumentId) return;
+    setClassifyingDocumentId(document.id);
+    setActionFeedback(null);
+    try {
+      await apiClient.put<{ document: DocumentRecord }>(
+        `/documents/${encodeURIComponent(document.id)}/course-scope`,
+        { courseId },
+      );
+      setLegacyDocuments((current) => current.filter((item) => item.id !== document.id));
+      setActionFeedback({ ok: true, text: `Classified "${document.title}" as ${courseId === 'ALL' ? 'common college information' : (academicCourses.find((course) => course.id === courseId)?.code ?? 'selected course')}.` });
+      onNotify('Legacy document course scope updated.');
+    } catch (err) {
+      setActionFeedback({ ok: false, text: err instanceof ApiError ? err.message : 'Unable to classify legacy document.' });
+    } finally {
+      setClassifyingDocumentId(null);
     }
   };
 
@@ -895,6 +923,35 @@ export function AdminDashboard({
                     <button type="button" onClick={() => void handleSaveTeacherCourses()} disabled={teacherCoursesSaving || academicCourses.filter((course) => course.status === 'ACTIVE').length === 0} className="cg-btn cg-btn-solid h-9 w-full text-xs font-semibold disabled:opacity-50">{teacherCoursesSaving ? 'Saving assignments…' : 'Save Teacher Courses'}</button>
                   </>
                 ) : <p className="rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">Choose a teacher to view and update their course assignments.</p>}
+              </div>
+            )}
+          </section>
+
+          {/* Legacy document course classification */}
+          <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)]/92 p-5 shadow-[var(--shadow-sm)] dark:bg-[#0f131b]/90">
+            <div className="flex items-center gap-2 border-b border-[var(--line)] pb-3">
+              <FileCheck2 className="h-4 w-4 text-[var(--accent)]" />
+              <h2 className="font-display text-lg font-semibold text-[var(--ink)]">Legacy Document Classification</h2>
+            </div>
+            <p className="mt-2.5 text-xs leading-relaxed text-[var(--muted)]">Older documents without a course assignment stay hidden from student answers until an Admin classifies them.</p>
+            {!isLiveAdmin ? (
+              <p className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">Admin access is required.</p>
+            ) : legacyDocuments.length === 0 ? (
+              <p className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">No unclassified legacy documents found.</p>
+            ) : (
+              <div className="mt-3 space-y-3">
+                {legacyDocuments.map((document) => (
+                  <div key={document.id} className="rounded-lg border border-[var(--line)] p-3">
+                    <p className="text-sm font-semibold text-[var(--ink)]">{document.title}</p>
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">{document.documentType} · {document.approvalStatus} · {document.sourceType ?? 'Document'}</p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {academicCourses.filter((course) => course.status === 'ACTIVE').map((course) => (
+                        <button key={course.id} type="button" disabled={classifyingDocumentId !== null} onClick={() => void handleClassifyLegacyDocument(document, course.id)} className="cg-btn cg-btn-ghost h-8 px-3 text-xs disabled:opacity-50">{classifyingDocumentId === document.id ? 'Saving…' : course.code}</button>
+                      ))}
+                      <button type="button" disabled={classifyingDocumentId !== null} onClick={() => void handleClassifyLegacyDocument(document, 'ALL')} className="cg-btn cg-btn-solid h-8 px-3 text-xs disabled:opacity-50">ALL / Common</button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </section>
