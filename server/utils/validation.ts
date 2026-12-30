@@ -72,6 +72,10 @@ export const verifyStudentEmailOtpSchema = z
   .object({ email: z.string().trim().email().max(160), otp: z.string().regex(/^\d{6}$/) })
   .strict();
 
+export const resendStudentEmailOtpSchema = z
+  .object({ email: z.string().trim().email().max(160) })
+  .strict();
+
 export const loginSchema = z
   .object({
     email: z.string().trim().email().max(160),
