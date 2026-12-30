@@ -575,7 +575,10 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
       return;
     }
     const existingUsers = await repo.listUsers();
-    if (await repo.findUserByEmail(email) || existingUsers.some((candidate) => candidate.role === 'STUDENT' && candidate.collegeStudentId === collegeStudentId)) {
+    if (await repo.findUserByEmail(email) || existingUsers.some((candidate) =>
+      candidate.role === 'STUDENT' &&
+      candidate.collegeStudentId?.trim().toLowerCase() === collegeStudentId.toLowerCase(),
+    )) {
       sendError(res, 400, 'VALIDATION_ERROR', 'Unable to register with this email address.');
       return;
     }
