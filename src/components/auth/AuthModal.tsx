@@ -260,7 +260,7 @@ export function AuthModal({
           return;
         }
         if (collegeStudentId.trim().length < 2) {
-          setErrorMessage('Enter your college ID or roll number.');
+          setErrorMessage('Enter your exact Registration Number from the college roster.');
           return;
         }
         if (password.length < 8 || password.length > 128) {
@@ -567,8 +567,8 @@ export function AuthModal({
               {tab === 'register' && !verificationPending && (
                 <>
                   <div>
-                    <label htmlFor="auth-college-id" className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]">College ID / Roll number</label>
-                    <input id="auth-college-id" type="text" required maxLength={40} disabled={isBusy} value={collegeStudentId} onChange={(e) => setCollegeStudentId(e.target.value)} placeholder="Enter your college ID" className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 px-3.5 text-[13.5px] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none disabled:opacity-60" />
+                    <label htmlFor="auth-college-id" className="mb-1.5 block text-[12px] font-semibold text-[#d2dae8]">Registration Number</label>
+                    <input id="auth-college-id" type="text" required maxLength={40} disabled={isBusy} value={collegeStudentId} onChange={(e) => setCollegeStudentId(e.target.value)} placeholder="Enter your exact Registration Number" className="h-11 w-full rounded-[11px] border border-white/15 bg-[#050811]/90 px-3.5 text-[13.5px] text-white placeholder:text-[#78849b] focus:border-[#f59e0b]/75 focus:outline-none disabled:opacity-60" />
                   </div>
                 </>
               )}
