@@ -140,6 +140,26 @@ async function runTests() {
         repo.claimStudentEmailOtpResend(tokenHash, new Date().toISOString(), 60_000, 3),
       ]);
       assert.equal(claims.filter(Boolean).length, 1, 'Only one concurrent resend may claim the current OTP');
+      assert.equal((await repo.findAdminSetupTokenByHash(tokenHash))?.resendCount, 1);
+    });
+
+    await test('Failed OTP replacement storage restores the previous code and resend allowance', async () => {
+      const email = 'otp.rollback@example.com';
+      const tokenHash = crypto.randomBytes(32).toString('hex');
+      const lastSentAt = new Date(Date.now() - 61_000).toISOString();
+      const claimedAt = new Date().toISOString();
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: 'otp-rollback-user',
+        invitedBy: null, createdAt: lastSentAt, expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 1, lastSentAt,
+      });
+      assert.equal(await repo.claimStudentEmailOtpResend(tokenHash, claimedAt, 60_000, 3), true);
+      assert.equal(await repo.rollbackStudentEmailOtpResend(tokenHash, claimedAt, lastSentAt, 1), true);
+      const restored = await repo.findLatestStudentEmailOtp(email);
+      assert.equal(restored?.tokenHash, tokenHash);
+      assert.equal(restored?.usedAt, null);
+      assert.equal(restored?.lastSentAt, lastSentAt);
+      assert.equal(restored?.resendCount, 1);
     });
 
     await test('Expired student email OTP cannot accumulate attempts', async () => {
