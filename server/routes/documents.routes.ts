@@ -847,6 +847,36 @@ documentsRouter.post(
   },
 );
 
+// Admin-only view of semester-wise syllabus version history.
+documentsRouter.get(
+  '/syllabus-versions',
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const courseId = typeof req.query.courseId === 'string' ? req.query.courseId : undefined;
+      const rawSemester = typeof req.query.semesterNumber === 'string' ? Number(req.query.semesterNumber) : undefined;
+      if (rawSemester !== undefined && (!Number.isInteger(rawSemester) || rawSemester < 1 || rawSemester > 16)) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Semester number must be between 1 and 16.');
+        return;
+      }
+      if (courseId) {
+        const course = await getRepository().findAcademicCourseById(courseId);
+        if (!course || course.collegeId !== COLLEGE_ID) {
+          sendError(res, 404, 'NOT_FOUND', 'Course not found.');
+          return;
+        }
+      }
+      const versions = await getRepository().listSyllabusVersions({
+        courseId,
+        semesterNumber: rawSemester,
+      });
+      sendSuccess(res, { versions }, 'Syllabus version history retrieved.');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 // Private PDF delivery. Never return a public storage URL or storage key to clients.
 documentsRouter.get(
   '/:id/file',
