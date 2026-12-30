@@ -408,7 +408,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
           <label className="text-xs text-[var(--ink-secondary)]">1. Select Course
             <select value={courseId} onChange={(event) => setCourseId(event.target.value)} className="cg-input mt-1 h-10 w-full px-3">
               <option value="">Choose course</option>
-              {courses.filter((course) => course.status === 'ACTIVE').map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
+              {courses.filter((course) => String(course.status).toUpperCase() === 'ACTIVE').map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name}</option>)}
             </select>
           </label>
           <label className="text-xs text-[var(--ink-secondary)]">2. Select Semester
