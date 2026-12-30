@@ -649,6 +649,21 @@ async function runTests() {
           },
         }));
 
+        const wrongCaseRegistration = await reqJson(
+          baseUrl,
+          '/auth/register',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              email: studentEmail,
+              password: 'StudentPassword#1',
+              collegeStudentId: studentId.toLowerCase(),
+            }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(wrongCaseRegistration.status, 400, 'Registration Number lookup must be exact and case-sensitive');
+
         const validRegistration = await reqJson(
           baseUrl,
           '/auth/register',
