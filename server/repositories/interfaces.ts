@@ -35,6 +35,7 @@ import {
   UsageLimitsEntity,
   UserEntity,
   StudentRosterRecord,
+  SyllabusVersionEntity,
 } from '../types/domain';
 
 export type StorageKind = 'temporary-in-memory' | 'mongodb-atlas';
@@ -280,6 +281,15 @@ export interface CampusGenieRepository {
   saveExportJob(job: ExportJobEntity): Promise<ExportJobEntity>;
   findExportJobForUser(jobId: string, userId: string): Promise<ExportJobEntity | null>;
   saveDeletionRequest(req: DeletionRequestEntity): Promise<DeletionRequestEntity>;
+
+  // AI Syllabus Import — immutable semester-version history
+  listSyllabusVersions(filters?: {
+    courseId?: string;
+    semesterNumber?: number;
+    documentId?: string;
+  }): Promise<SyllabusVersionEntity[]>;
+  createSyllabusVersion(version: SyllabusVersionEntity): Promise<SyllabusVersionEntity>;
+  updateSyllabusVersion(id: string, patch: Partial<SyllabusVersionEntity>): Promise<SyllabusVersionEntity | null>;
 
   // Academic Hub — Courses
   listAcademicCourses(filters?: { status?: AcademicCourseStatus }): Promise<AcademicCourseEntity[]>;
