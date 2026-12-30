@@ -270,7 +270,7 @@ export class MongoRepository implements CampusGenieRepository {
   async listStudentRoster(): Promise<StudentRosterRecord[]> {
     const docs = await this.col<WithStringId<StudentRosterRecord>>('studentRoster')
       .find({ collegeId: COLLEGE_ID })
-      .sort({ id: 1 })
+      .sort({ _id: 1 })
       .toArray();
     return fromDocList(docs);
   }
