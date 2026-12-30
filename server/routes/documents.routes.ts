@@ -167,8 +167,8 @@ knowledgeRouter.get('/sources/:sourceId', async (req: AuthenticatedRequest, res:
     if (
       !doc ||
       doc.approvalStatus !== 'APPROVED' ||
-      (req.user!.role === 'STUDENT' && ![req.user!.registeredCourseId, 'ALL', null, undefined].includes(doc.courseId)) ||
-      (req.user!.role === 'TEACHER' && doc.submittedBy !== req.user!.id && ![...(req.user!.assignedCourseIds ?? []), 'ALL', null, undefined].includes(doc.courseId))
+      (req.user!.role === 'STUDENT' && (!doc.courseId || ![req.user!.registeredCourseId, 'ALL'].includes(doc.courseId))) ||
+      (req.user!.role === 'TEACHER' && doc.submittedBy !== req.user!.id && (!doc.courseId || ![...(req.user!.assignedCourseIds ?? []), 'ALL'].includes(doc.courseId)))
     ) {
       sendError(res, 404, 'NOT_FOUND', 'Verified source not found.');
       return;
@@ -214,11 +214,11 @@ documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) 
         : role === 'TEACHER'
           ? all.filter((d) =>
               d.submittedBy === userId ||
-              (d.approvalStatus === 'APPROVED' && [ ...(req.user!.assignedCourseIds ?? []), 'ALL', null, undefined ].includes(d.courseId)),
+              (d.approvalStatus === 'APPROVED' && [ ...(req.user!.assignedCourseIds ?? []), 'ALL' ].includes(d.courseId)),
             )
           : all.filter((d) =>
               d.approvalStatus === 'APPROVED' &&
-              [req.user!.registeredCourseId, 'ALL', null, undefined].includes(d.courseId),
+              [req.user!.registeredCourseId, 'ALL'].includes(d.courseId),
             );
     sendSuccess(
       res,
