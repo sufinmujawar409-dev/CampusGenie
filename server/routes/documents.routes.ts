@@ -425,11 +425,11 @@ documentsRouter.post(
             quarantined: true,
             scanStatus: 'NOT_SCANNED_PREVIEW',
             processingState: 'PENDING_APPROVAL',
-            readyForApproval: true,
+            readyForApproval: false,
             scannerConfigured: false,
           },
         },
-        'PDF uploaded to private quarantine and queued for Admin approval. No malware scan was performed.',
+        'PDF uploaded to private quarantine. Admin approval is blocked until a configured malware scanner records a CLEAN result.',
         201,
       );
     } catch (err) {
