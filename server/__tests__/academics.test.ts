@@ -151,8 +151,9 @@ async function main() {
 
     // 5. Admin activates BCA & BCOM; duplicate code prevented
     const bca = admInitial.json?.data.courses.find((c: { code: string }) => c.code === 'BCA');
+    const bba = admInitial.json?.data.courses.find((c: { code: string }) => c.code === 'BBA');
     const bcom = admInitial.json?.data.courses.find((c: { code: string }) => c.code === 'BCOM');
-    assert.ok(bca && bcom);
+    assert.ok(bca && bba && bcom);
     assert.equal(
       (await api(baseUrl, 'PATCH', `/academics/courses/${bca.id}`, admin.token, {
         status: 'ACTIVE',
@@ -900,7 +901,7 @@ async function main() {
       documentTitle: 'Legacy document without course',
       documentType: 'Other',
       sourceType: 'MANUAL',
-      drafts: [{ chunkIndex: 0, pageNumber: 1, text: 'Legacy content requiring Admin classification.' }],
+      drafts: [{ chunkIndex: 0, pageNumber: 1, sectionTitle: null, text: 'Legacy content requiring Admin classification.' }],
     });
     assert.equal(unassignedChunks[0]?.courseId, 'UNASSIGNED');
     assert.notEqual(unassignedChunks[0]?.courseId, 'ALL');
