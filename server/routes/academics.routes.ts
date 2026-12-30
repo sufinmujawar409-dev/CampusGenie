@@ -1205,6 +1205,26 @@ academicsRouter.get(
         typeof req.query.courseCode === 'string' && req.query.courseCode.trim()
           ? req.query.courseCode.trim()
           : undefined;
+      if (req.user!.role === 'TEACHER') {
+        const assignedIds = req.user!.assignedCourseIds ?? [];
+        const assignedCourses = (await Promise.all(
+          assignedIds.map((id) => repo.findAcademicCourseById(id)),
+        )).filter((course): course is NonNullable<typeof course> => Boolean(course));
+        const assignedCodes = assignedCourses.map((course) => course.code.toUpperCase());
+        if (courseCode && !assignedCodes.includes(courseCode.toUpperCase())) {
+          sendError(res, 403, 'FORBIDDEN', 'You can view research sources only for courses assigned by Admin.');
+          return;
+        }
+        const sources = courseCode
+          ? await repo.listAcademicResearchSources({ courseCode })
+          : (await Promise.all(
+              assignedCourses.map((course) =>
+                repo.listAcademicResearchSources({ courseCode: course.code }),
+              ),
+            )).flat();
+        sendSuccess(res, { sources }, 'Assigned-course research sources retrieved');
+        return;
+      }
       const sources = await repo.listAcademicResearchSources(
         courseCode ? { courseCode } : undefined,
       );
@@ -1222,6 +1242,16 @@ academicsRouter.post(
   async (req: AuthenticatedRequest, res: Response, next) => {
     try {
       const parsed = createResearchSourceSchema.parse(req.body);
+      if (req.user!.role === 'TEACHER') {
+        const courses = await getRepository().listAcademicCourses();
+        const targetCourse = courses.find(
+          (course) => course.code.toUpperCase() === parsed.courseCode.toUpperCase(),
+        );
+        if (!targetCourse || !(req.user!.assignedCourseIds ?? []).includes(targetCourse.id)) {
+          sendError(res, 403, 'FORBIDDEN', 'You can submit research sources only for courses assigned by Admin.');
+          return;
+        }
+      }
       const now = new Date().toISOString();
       const source = await getRepository().createAcademicResearchSource({
         id: `src-${crypto.randomUUID()}`,
