@@ -357,6 +357,49 @@ async function main() {
     assert.equal(profCheck.json?.data.profile.registeredSemesterId, sem1.id);
     console.log('  OK [9]: Student registered course/semester kept separate from browsing.');
 
+    // 9B. Legacy document classification is Admin-only and updates document + chunk scope.
+    const legacyNow = new Date().toISOString();
+    await repo.createDocument({
+      id: 'doc-legacy-classification',
+      collegeId: COLLEGE_ID,
+      title: 'Legacy unclassified handbook',
+      description: 'Legacy content awaiting Admin course classification.',
+      documentType: 'Handbook',
+      submittedBy: admin.user.id,
+      approvalStatus: 'APPROVED',
+      processingState: 'INDEXED',
+      currentVersionId: 'ver-legacy-classification',
+      versions: [{
+        versionId: 'ver-legacy-classification',
+        versionNumber: 1,
+        fileName: 'legacy-handbook.pdf',
+        mimeType: 'application/pdf',
+        fileSizeBytes: 100,
+        checksumSha256: null,
+        storageKey: 'private/legacy-handbook.pdf',
+        submittedBy: admin.user.id,
+        approvalStatus: 'APPROVED',
+        scanStatus: 'NOT_SCANNED_PREVIEW',
+        processingState: 'INDEXED',
+        reviewedBy: admin.user.id,
+        reviewedAt: legacyNow,
+        rejectionReason: null,
+        isCurrentApproved: true,
+        createdAt: legacyNow,
+      }],
+      createdAt: legacyNow,
+      updatedAt: legacyNow,
+    });
+    const beforeClassification = await api(baseUrl, 'GET', '/documents', student.token);
+    assert.ok(!beforeClassification.json?.data.documents.some((doc: { id: string }) => doc.id === 'doc-legacy-classification'));
+    assert.equal((await api(baseUrl, 'PUT', '/documents/doc-legacy-classification/course-scope', teacher.token, { courseId: bca.id })).status, 403);
+    const classified = await api(baseUrl, 'PUT', '/documents/doc-legacy-classification/course-scope', admin.token, { courseId: bca.id });
+    assert.equal(classified.status, 200);
+    const afterClassification = await api(baseUrl, 'GET', '/documents', student.token);
+    assert.ok(afterClassification.json?.data.documents.some((doc: { id: string; courseId?: string }) => doc.id === 'doc-legacy-classification' && doc.courseId === bca.id));
+    assert.equal((await api(baseUrl, 'PUT', '/documents/doc-legacy-classification/course-scope', admin.token, { courseId: bcom.id })).status, 409, 'Already classified documents cannot be silently reassigned through legacy flow.');
+    console.log('  OK [9B]: Legacy docs hidden until Admin classification; only Admin can classify.');
+
     // 10. RAG blocks PRELIMINARY_RESEARCH / NOT_YET_VERIFIED / UNAVAILABLE documents even if APPROVED
     const now = new Date().toISOString();
     for (const verif of ['PRELIMINARY_RESEARCH', 'NOT_YET_VERIFIED', 'UNAVAILABLE'] as const) {
