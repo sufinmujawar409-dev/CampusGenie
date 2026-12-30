@@ -54,14 +54,14 @@ export function KnowledgeCenterView({
   onUpdateDocumentStatus,
   onNotify,
 }: KnowledgeCenterViewProps) {
-  const [activeTab, setActiveTab] = useState<'directory' | 'manual' | 'pdf' | 'admin'>('directory');
+  const [activeTab, setActiveTab] = useState<'directory' | 'manual' | 'pdf' | 'syllabus' | 'admin'>('directory');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [historyDoc, setHistoryDoc] = useState<DocumentRecord | null>(null);
   const [academicCourses, setAcademicCourses] = useState<AcademicCourse[]>([]);
   const [courseId, setCourseId] = useState('ALL');
-  const [coursesLoading, setCoursesLoading] = useState(false);
+  const [coursesLoading, setCoursesLoading] = useState(false);\n  const [syllabusCourseId, setSyllabusCourseId] = useState('');\n  const [syllabusBusy, setSyllabusBusy] = useState(false);\n  const [syllabusResults, setSyllabusResults] = useState<Array<{ fileName: string; documentId?: string; pageCount?: number; semesters?: Array<{ semesterNumber: number; semesterName: string | null; subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }> }>; error?: string }>>([]);\n  const syllabusInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAdmin = role === 'ADMIN';
   const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
@@ -70,7 +70,7 @@ export function KnowledgeCenterView({
     if (!isAuthenticated || !isTeacherOrAdmin) return;
     let active = true;
     setCoursesLoading(true);
-    apiClient.get<{ courses: AcademicCourse[] }>('/academics/my-teaching-courses')
+    apiClient.get<{ courses: AcademicCourse[] }>(role === 'ADMIN' ? '/academics/courses' : '/academics/my-teaching-courses')
       .then((res) => {
         if (!active) return;
         const courses = res.courses ?? [];
@@ -175,6 +175,69 @@ export function KnowledgeCenterView({
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'PDF upload failed.';
       setPdfFeedback({ ok: false, text: msg });
+    }
+  };
+
+  const handleSyllabusBatch = async (files: File[]) => {
+    if (syllabusBusy || !syllabusCourseId || files.length === 0) return;
+    setSyllabusBusy(true);
+    setSyllabusResults([]);
+    const results: typeof syllabusResults = [];
+    try {
+      for (const file of files) {
+        try {
+          const localCheck = await validatePdfLocally(file);
+          if (!localCheck.valid) {
+            results.push({ fileName: file.name, error: localCheck.reason || 'Invalid PDF file.' });
+            setSyllabusResults([...results]);
+            continue;
+          }
+          const upload = await apiClient.uploadBinary<{ document: DocumentRecord }>(
+            '/documents/upload',
+            file,
+            {
+              headers: {
+                'X-Doc-Title': file.name.replace(/\.[^/.]+$/, ''),
+                'X-Doc-Description': `Official syllabus uploaded by ${userName}`,
+                'X-Doc-Type': 'Syllabus',
+                'X-Doc-Course-Id': syllabusCourseId,
+                'X-Doc-File-Name': file.name,
+              },
+            },
+          );
+          if (!upload.document) throw new Error('The server did not return the uploaded syllabus record.');
+          onAddDocument(upload.document);
+
+          const preview = await apiClient.post<{
+            documentId: string;
+            pageCount: number;
+            extraction: {
+              semesters: Array<{
+                semesterNumber: number;
+                semesterName: string | null;
+                subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }>;
+              }>;
+            };
+            publicationStatus: string;
+          }>(`/documents/${encodeURIComponent(upload.document.id)}/syllabus-extraction-preview`, {});
+          results.push({
+            fileName: file.name,
+            documentId: preview.documentId,
+            pageCount: preview.pageCount,
+            semesters: preview.extraction.semesters,
+          });
+        } catch (err) {
+          results.push({
+            fileName: file.name,
+            error: err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Syllabus processing failed.',
+          });
+        }
+        setSyllabusResults([...results]);
+      }
+      const successful = results.filter((item) => item.semesters?.length).length;
+      onNotify(`Syllabus extraction finished: ${successful} of ${files.length} PDF(s) produced a preview. Nothing has been published yet.`);
+    } finally {
+      setSyllabusBusy(false);
     }
   };
 
@@ -436,6 +499,19 @@ export function KnowledgeCenterView({
             }`}
           >
             Official PDF Upload
+          </button>
+        )}
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('syllabus')}
+            className={`h-9 rounded-lg px-4 text-xs font-semibold transition-colors ${
+              activeTab === 'syllabus'
+                ? 'bg-[var(--ink)] text-[var(--surface)] dark:bg-white dark:text-black'
+                : 'text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]'
+            }`}
+          >
+            Syllabus Management
           </button>
         )}
         {isAdmin && (
@@ -900,6 +976,93 @@ export function KnowledgeCenterView({
               )}
               <span>{pdfFeedback.text}</span>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* ADMIN: AI SYLLABUS MANAGEMENT */}
+      {activeTab === 'syllabus' && isAdmin && (
+        <div className="space-y-4">
+          <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)]">
+            <h2 className="font-display text-xl font-semibold text-[var(--ink)]">AI Syllabus Management</h2>
+            <p className="mt-1 text-xs text-[var(--muted)]">
+              Upload one or multiple text-based PDFs. A combined PDF can contain several semesters. Scanned/image-only PDFs are not supported. Extraction creates a preview only; nothing is published in this stage.
+            </p>
+            <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--ink)]">Select course</span>
+                <select
+                  value={syllabusCourseId}
+                  onChange={(event) => setSyllabusCourseId(event.target.value)}
+                  disabled={coursesLoading || syllabusBusy}
+                  className="h-10 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
+                >
+                  <option value="">Choose course</option>
+                  {academicCourses.map((course) => (
+                    <option key={course.id} value={course.id}>{course.code} — {course.name}</option>
+                  ))}
+                </select>
+              </label>
+              <input
+                ref={syllabusInputRef}
+                type="file"
+                accept=".pdf,application/pdf"
+                multiple
+                className="hidden"
+                onChange={(event) => {
+                  const selected = Array.from(event.target.files ?? []);
+                  if (selected.length) void handleSyllabusBatch(selected);
+                  event.target.value = '';
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => syllabusInputRef.current?.click()}
+                disabled={!syllabusCourseId || syllabusBusy || coursesLoading}
+                className="cg-btn cg-btn-solid h-10 px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {syllabusBusy ? 'Processing PDFs…' : 'Choose PDF file(s)'}
+              </button>
+            </div>
+            <p className="mt-3 text-[11px] text-[var(--muted)]">
+              Each file is uploaded privately and extracted in sequence. If extraction fails, that file remains unpublished and the current syllabus is not replaced.
+            </p>
+          </section>
+
+          {syllabusResults.length > 0 && (
+            <section className="space-y-3">
+              {syllabusResults.map((result, index) => (
+                <article key={`${result.fileName}-${index}`} className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold text-[var(--ink)]">{result.fileName}</h3>
+                    <span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${result.error ? 'bg-[var(--danger-soft)] text-[var(--danger)]' : 'bg-[var(--teal-soft)] text-[var(--teal)]'}`}>
+                      {result.error ? 'NEEDS REVIEW' : 'EXTRACTION PREVIEW'}
+                    </span>
+                  </div>
+                  {result.error ? (
+                    <p className="mt-2 text-xs text-[var(--danger)]">{result.error}</p>
+                  ) : (
+                    <>
+                      <p className="mt-2 text-xs text-[var(--muted)]">{result.pageCount} readable PDF pages · Not published</p>
+                      <div className="mt-3 space-y-3">
+                        {(result.semesters ?? []).map((semester) => (
+                          <div key={semester.semesterNumber} className="rounded-lg border border-[var(--line)] p-3">
+                            <h4 className="text-xs font-semibold text-[var(--ink)]">Semester {semester.semesterNumber}{semester.semesterName ? ` — ${semester.semesterName}` : ''}</h4>
+                            <ul className="mt-2 space-y-1.5">
+                              {semester.subjects.map((subject, subjectIndex) => (
+                                <li key={`${subject.code ?? subject.name}-${subjectIndex}`} className="text-xs text-[var(--ink-secondary)]">
+                                  <span className="font-medium">{subject.name}</span>{subject.code ? ` · ${subject.code}` : ''} · {subject.units.length} units
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </article>
+              ))}
+            </section>
           )}
         </div>
       )}
