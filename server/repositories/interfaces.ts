@@ -239,6 +239,7 @@ export interface CampusGenieRepository {
     topK: number;
     minSimilarity: number;
     documentTypes?: Array<DocumentEntity['documentType']>;
+    courseIds?: string[];
   }): Promise<{
     results: Array<{ chunk: DocumentChunkEntity; score: number }>;
     engine: 'atlas-vector-search' | 'cosine-fallback';
