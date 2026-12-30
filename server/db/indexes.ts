@@ -166,6 +166,24 @@ export async function ensureIndexes(db: Db): Promise<IndexSummary[]> {
       specs: [{ key: { userId: 1, createdAt: -1 }, name: 'idx_deletion_requests_user_created' }],
     },
     {
+      collection: 'syllabusVersions',
+      specs: [
+        {
+          key: { collegeId: 1, courseId: 1, semesterNumber: 1, versionNumber: 1 },
+          name: 'uniq_syllabus_versions_course_semester_number',
+          unique: true,
+        },
+        {
+          key: { collegeId: 1, courseId: 1, semesterNumber: 1, status: 1, createdAt: -1 },
+          name: 'idx_syllabus_versions_course_semester_status',
+        },
+        {
+          key: { collegeId: 1, documentId: 1, documentVersionId: 1 },
+          name: 'idx_syllabus_versions_document_version',
+        },
+      ],
+    },
+    {
       collection: 'academicCourses',
       specs: [
         {
