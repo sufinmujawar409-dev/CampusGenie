@@ -64,7 +64,7 @@ export function KnowledgeCenterView({
   const [coursesLoading, setCoursesLoading] = useState(false);
   const [syllabusCourseId, setSyllabusCourseId] = useState('');
   const [syllabusBusy, setSyllabusBusy] = useState(false);
-  const [syllabusResults, setSyllabusResults] = useState<Array<{ fileName: string; documentId?: string; pageCount?: number; semesters?: Array<{ semesterNumber: number; semesterName: string | null; subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }> }>; error?: string }>>([]);
+  const [syllabusResults, setSyllabusResults] = useState<Array<{ fileName: string; documentId?: string; pageCount?: number; semesters?: Array<{ semesterNumber: number; semesterName: string | null; versionNumber: number; status: string; subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }> }>; error?: string }>>([]);
   const syllabusInputRef = useRef<HTMLInputElement | null>(null);
 
   const isAdmin = role === 'ADMIN';
@@ -213,23 +213,23 @@ export function KnowledgeCenterView({
           if (!upload.document) throw new Error('The server did not return the uploaded syllabus record.');
           onAddDocument(upload.document);
 
-          const preview = await apiClient.post<{
+          const saved = await apiClient.post<{
             documentId: string;
             pageCount: number;
-            extraction: {
-              semesters: Array<{
-                semesterNumber: number;
-                semesterName: string | null;
-                subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }>;
-              }>;
-            };
+            semesters: Array<{
+              semesterNumber: number;
+              semesterName: string | null;
+              versionNumber: number;
+              status: string;
+              subjects: Array<{ name: string; code: string | null; units: Array<{ unitNumber: number; title: string }> }>;
+            }>;
             publicationStatus: string;
-          }>(`/documents/${encodeURIComponent(upload.document.id)}/syllabus-extraction-preview`, {});
+          }>(`/documents/${encodeURIComponent(upload.document.id)}/syllabus-import-draft`, {});
           results.push({
             fileName: file.name,
-            documentId: preview.documentId,
-            pageCount: preview.pageCount,
-            semesters: preview.extraction.semesters,
+            documentId: saved.documentId,
+            pageCount: saved.pageCount,
+            semesters: saved.semesters,
           });
         } catch (err) {
           results.push({
@@ -240,7 +240,7 @@ export function KnowledgeCenterView({
         setSyllabusResults([...results]);
       }
       const successful = results.filter((item) => item.semesters?.length).length;
-      onNotify(`Syllabus extraction finished: ${successful} of ${files.length} PDF(s) produced a preview. Nothing has been published yet.`);
+      onNotify(`Syllabus extraction finished: ${successful} of ${files.length} PDF(s) saved a review draft. Nothing has been published yet.`);
     } finally {
       setSyllabusBusy(false);
     }
@@ -991,7 +991,7 @@ export function KnowledgeCenterView({
           <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)]">
             <h2 className="font-display text-xl font-semibold text-[var(--ink)]">AI Syllabus Management</h2>
             <p className="mt-1 text-xs text-[var(--muted)]">
-              Upload one or multiple text-based PDFs. A combined PDF can contain several semesters. Scanned/image-only PDFs are not supported. Extraction creates a preview only; nothing is published in this stage.
+              Upload one or multiple text-based PDFs. A combined PDF can contain several semesters. Scanned/image-only PDFs are not supported. AI extraction is saved as a semester-wise review draft; nothing is published in this stage.
             </p>
             <div className="mt-5 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
               <label className="block">
@@ -1041,7 +1041,7 @@ export function KnowledgeCenterView({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold text-[var(--ink)]">{result.fileName}</h3>
                     <span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${result.error ? 'bg-[var(--danger-soft)] text-[var(--danger)]' : 'bg-[var(--teal-soft)] text-[var(--teal)]'}`}>
-                      {result.error ? 'NEEDS REVIEW' : 'EXTRACTION PREVIEW'}
+                      {result.error ? 'NEEDS REVIEW' : 'SAVED REVIEW DRAFT'}
                     </span>
                   </div>
                   {result.error ? (
@@ -1052,7 +1052,7 @@ export function KnowledgeCenterView({
                       <div className="mt-3 space-y-3">
                         {(result.semesters ?? []).map((semester) => (
                           <div key={semester.semesterNumber} className="rounded-lg border border-[var(--line)] p-3">
-                            <h4 className="text-xs font-semibold text-[var(--ink)]">Semester {semester.semesterNumber}{semester.semesterName ? ` — ${semester.semesterName}` : ''}</h4>
+                            <h4 className="text-xs font-semibold text-[var(--ink)]">Semester {semester.semesterNumber}{semester.semesterName ? ` — ${semester.semesterName}` : ''} · v{semester.versionNumber} · {semester.status}</h4>
                             <ul className="mt-2 space-y-1.5">
                               {semester.subjects.map((subject, subjectIndex) => (
                                 <li key={`${subject.code ?? subject.name}-${subjectIndex}`} className="text-xs text-[var(--ink-secondary)]">
