@@ -562,16 +562,16 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
   try {
     const parsed = registerSchema.parse(req.body);
     const email = normalizeEmail(parsed.email);
-    const collegeStudentId = parsed.collegeStudentId.trim().toUpperCase();
+    const collegeStudentId = parsed.collegeStudentId.trim();
     const repo = getRepository();
     const roster = await repo.findStudentRosterRecord(collegeStudentId);
-    if (!roster || !roster.isEligible || roster.fullName.trim().toLowerCase().replace(/\s+/g, ' ') !== parsed.name.trim().toLowerCase().replace(/\s+/g, ' ')) {
-      sendError(res, 400, 'VALIDATION_ERROR', 'Student details could not be matched with the Admin-approved college roster.');
+    if (!roster || !roster.isEligible) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'This exact Registration Number was not found in the Admin-approved student roster, or the record is inactive.');
       return;
     }
     const course = await repo.findAcademicCourseById(roster.courseId);
-    if (!course || course.status !== 'ACTIVE' || course.codeNormalized !== parsed.courseCode) {
-      sendError(res, 400, 'VALIDATION_ERROR', 'The assigned course is not currently active.');
+    if (!course || course.status !== 'ACTIVE') {
+      sendError(res, 400, 'VALIDATION_ERROR', 'The course assigned to this roster record is not currently active.');
       return;
     }
     const existingUsers = await repo.listUsers();
@@ -581,10 +581,13 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
     }
     const now = new Date().toISOString();
     const user: UserEntity = {
-      id: `usr-${crypto.randomUUID()}`, collegeId: COLLEGE_ID, name: parsed.name, email,
+      id: `usr-${crypto.randomUUID()}`, collegeId: COLLEGE_ID, name: roster.fullName, email,
       passwordHash: await hashPassword(parsed.password), role: 'STUDENT', accountStatus: 'DEACTIVATED',
       tokenVersion: 1, createdAt: now, updatedAt: now, lastLoginAt: null,
-      collegeStudentId, registeredCourseId: roster.courseId, emailVerifiedAt: null,
+      collegeStudentId, registeredCourseId: roster.courseId,
+      registeredSemesterId: roster.semesterId ?? null,
+      registeredAcademicYear: roster.academicYear ?? null,
+      emailVerifiedAt: null,
     };
     const otp = String(crypto.randomInt(100000, 1000000));
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
