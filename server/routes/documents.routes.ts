@@ -523,7 +523,6 @@ documentsRouter.post(
         {
           document: toPublicDocument(document),
           liveStorageConnected: false,
-          malwareScannerConnected: false,
         },
         'Document metadata submitted for approval. No PDF file was uploaded in this request, and malware scanning is not required.',
         201,
