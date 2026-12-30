@@ -168,7 +168,7 @@ knowledgeRouter.get('/sources/:sourceId', async (req: AuthenticatedRequest, res:
       !doc ||
       doc.approvalStatus !== 'APPROVED' ||
       (req.user!.role === 'STUDENT' && (!doc.courseId || ![req.user!.registeredCourseId, 'ALL'].includes(doc.courseId))) ||
-      (req.user!.role === 'TEACHER' && doc.submittedBy !== req.user!.id && (!doc.courseId || ![...(req.user!.assignedCourseIds ?? []), 'ALL'].includes(doc.courseId)))
+      (req.user!.role === 'TEACHER' && (!doc.courseId || ![...(req.user!.assignedCourseIds ?? []), 'ALL'].includes(doc.courseId)))
     ) {
       sendError(res, 404, 'NOT_FOUND', 'Verified source not found.');
       return;
