@@ -445,11 +445,19 @@ export function AdminDashboard({
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
+              onClick={() => document.getElementById('admin-student-roster')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="cg-btn cg-btn-ghost h-10 px-4 text-[13.5px]"
+            >
+              <Users className="h-4 w-4 shrink-0" />
+              <span>Student Roster</span>
+            </button>
+            <button
+              type="button"
               onClick={() => onOpenView('admin')}
               className="cg-btn cg-btn-solid h-10 px-4 text-[13.5px] font-semibold"
             >
               <SlidersHorizontal className="h-4 w-4 shrink-0" />
-              <span>Full Admin Console</span>
+              <span>Preview Console</span>
             </button>
             <button
               type="button"
