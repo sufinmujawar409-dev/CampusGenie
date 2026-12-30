@@ -69,7 +69,7 @@ export const adminCompletePasscodeResetSchema = z
   .strict();
 
 export const verifyStudentEmailOtpSchema = z
-  .object({ email: z.string().trim().email().max(160), otp: z.string().regex(/^\\d{6}$/) })
+  .object({ email: z.string().trim().email().max(160), otp: z.string().regex(/^\d{6}$/) })
   .strict();
 
 export const loginSchema = z
