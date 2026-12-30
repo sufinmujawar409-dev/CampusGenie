@@ -231,11 +231,11 @@ documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) 
   }
 });
 
-// Stage 7D: Secure raw application/pdf binary upload workflow (TEACHER-only)
+// Stage 7D: Secure raw application/pdf binary upload workflow (TEACHER and ADMIN)
 documentsRouter.post(
   '/upload',
   sensitiveActionLimiter,
-  requireRole('TEACHER'),
+  requireRole('TEACHER', 'ADMIN'),
   async (req: AuthenticatedRequest, res: Response, next) => {
     const repo = getRepository();
     let claimedChecksum: string | null = null;
@@ -377,7 +377,7 @@ documentsRouter.post(
         await storage.deleteObject(storedRef.storageKey).catch(() => undefined);
         await recordAudit({
           actorUserId: req.user!.id,
-          actorRole: 'TEACHER',
+          actorRole: req.user!.role,
           action: 'DOCUMENT_UPLOAD_ROLLED_BACK',
           targetType: 'DOCUMENT',
           targetId: docId,
@@ -407,7 +407,7 @@ documentsRouter.post(
 
       await recordAudit({
         actorUserId: req.user!.id,
-        actorRole: 'TEACHER',
+        actorRole: req.user!.role,
         action: 'DOCUMENT_UPLOADED_PENDING_APPROVAL',
         targetType: 'DOCUMENT',
         targetId: docId,
