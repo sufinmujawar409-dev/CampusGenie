@@ -148,7 +148,7 @@ export async function processApprovedDocument(
       versionNumber: version.versionNumber,
       documentTitle: doc.title,
       documentType: doc.documentType,
-      courseId: doc.courseId ?? 'ALL',
+      courseId: doc.courseId ?? 'UNASSIGNED',
       sourceType: doc.sourceType ?? 'PDF',
       drafts,
     });
@@ -256,9 +256,9 @@ export async function retrieveApprovedPassages(
     }
     const parentDoc = docCache.get(chunk.documentId);
     if (!parentDoc || parentDoc.approvalStatus !== 'APPROVED') continue;
-    // Legacy documents without course metadata remain college-wide (ALL).
-    // Student callers pass only their assigned course plus ALL; no UI-supplied course is trusted.
-    if (options?.courseIds && !options.courseIds.includes(parentDoc.courseId ?? 'ALL')) continue;
+    // Fail closed: missing course metadata is NOT treated as college-wide.
+    // Admin must classify legacy documents as BCA, BBA, BCOM, or ALL before students can retrieve them.
+    if (options?.courseIds && (!parentDoc.courseId || !options.courseIds.includes(parentDoc.courseId))) continue;
     if (parentDoc.processingState === 'BLOCKED' || parentDoc.processingState === 'RETIRED') {
       continue;
     }
