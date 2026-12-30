@@ -435,6 +435,19 @@ async function main() {
     assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bba', bcomStudent.token)).status, 404);
     assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bcom', bcomStudent.token)).status, 200);
     console.log('  OK [9A-2]: BBA and B.Com directory and source-preview isolation verified.');
+    const teacherDirectory = await api(baseUrl, 'GET', '/documents', teacher.token);
+    const teacherVisibleIds = (teacherDirectory.json?.data.documents ?? []).map((doc: { id: string }) => doc.id);
+    assert.ok(teacherVisibleIds.includes('doc-scope-bca'));
+    assert.ok(teacherVisibleIds.includes('doc-scope-all'));
+    assert.ok(!teacherVisibleIds.includes('doc-scope-bba'));
+    assert.ok(!teacherVisibleIds.includes('doc-scope-bcom'));
+    assert.equal((await api(baseUrl, 'GET', '/knowledge/sources/doc-scope-bba', teacher.token)).status, 404);
+    const adminDirectory = await api(baseUrl, 'GET', '/documents', admin.token);
+    const adminVisibleIds = (adminDirectory.json?.data.documents ?? []).map((doc: { id: string }) => doc.id);
+    for (const id of ['doc-scope-bca', 'doc-scope-bba', 'doc-scope-bcom', 'doc-scope-all']) {
+      assert.ok(adminVisibleIds.includes(id), `Admin must see ${id}`);
+    }
+    console.log('  OK [9A-3]: Assigned teacher course scope and Admin-wide document visibility verified.');
 
     // 9B. Legacy document classification is Admin-only and updates document + chunk scope.
     const legacyNow = new Date().toISOString();
