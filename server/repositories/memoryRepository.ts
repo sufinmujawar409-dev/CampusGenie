@@ -36,6 +36,7 @@ import {
   UsageLimitsEntity,
   UserEntity,
   StudentRosterRecord,
+  SyllabusVersionEntity,
 } from '../types/domain';
 import { CampusGenieRepository, DuplicateResourceError } from './interfaces';
 
@@ -66,6 +67,7 @@ export class MemoryRepository implements CampusGenieRepository {
   private usageCounters = new Map<string, UsageCounterEntity>();
   private exportJobs = new Map<string, ExportJobEntity>();
   private deletionRequests = new Map<string, DeletionRequestEntity>();
+  private syllabusVersions = new Map<string, SyllabusVersionEntity>();
   private academicCourses = new Map<string, AcademicCourseEntity>();
   private academicSemesters = new Map<string, AcademicSemesterEntity>();
   private academicSubjects = new Map<string, AcademicSubjectEntity>();
@@ -1185,6 +1187,52 @@ export class MemoryRepository implements CampusGenieRepository {
   async saveDeletionRequest(req: DeletionRequestEntity): Promise<DeletionRequestEntity> {
     this.deletionRequests.set(req.id, { ...req });
     return { ...req };
+  }
+
+  // AI Syllabus Import — immutable semester-version history
+  async listSyllabusVersions(filters?: {
+    courseId?: string;
+    semesterNumber?: number;
+    documentId?: string;
+  }): Promise<SyllabusVersionEntity[]> {
+    return Array.from(this.syllabusVersions.values())
+      .filter((version) =>
+        version.collegeId === COLLEGE_ID &&
+        (!filters?.courseId || version.courseId === filters.courseId) &&
+        (filters?.semesterNumber === undefined || version.semesterNumber === filters.semesterNumber) &&
+        (!filters?.documentId || version.documentId === filters.documentId),
+      )
+      .sort((a, b) =>
+        a.semesterNumber - b.semesterNumber ||
+        b.versionNumber - a.versionNumber ||
+        b.createdAt.localeCompare(a.createdAt),
+      )
+      .map((version) => ({ ...version, semester: JSON.parse(JSON.stringify(version.semester)) as SyllabusVersionEntity['semester'] }));
+  }
+
+  async createSyllabusVersion(version: SyllabusVersionEntity): Promise<SyllabusVersionEntity> {
+    if (this.syllabusVersions.has(version.id)) {
+      throw new DuplicateResourceError('Syllabus version record already exists.');
+    }
+    const copy = { ...version, semester: JSON.parse(JSON.stringify(version.semester)) as SyllabusVersionEntity['semester'] };
+    this.syllabusVersions.set(version.id, copy);
+    return { ...copy, semester: JSON.parse(JSON.stringify(copy.semester)) as SyllabusVersionEntity['semester'] };
+  }
+
+  async updateSyllabusVersion(id: string, patch: Partial<SyllabusVersionEntity>): Promise<SyllabusVersionEntity | null> {
+    const existing = this.syllabusVersions.get(id);
+    if (!existing || existing.collegeId !== COLLEGE_ID) return null;
+    const updated: SyllabusVersionEntity = {
+      ...existing,
+      ...patch,
+      id: existing.id,
+      collegeId: COLLEGE_ID,
+      semester: patch.semester
+        ? JSON.parse(JSON.stringify(patch.semester)) as SyllabusVersionEntity['semester']
+        : JSON.parse(JSON.stringify(existing.semester)) as SyllabusVersionEntity['semester'],
+    };
+    this.syllabusVersions.set(id, updated);
+    return { ...updated, semester: JSON.parse(JSON.stringify(updated.semester)) as SyllabusVersionEntity['semester'] };
   }
 
   // Academic Hub — Courses
