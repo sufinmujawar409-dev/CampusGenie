@@ -275,10 +275,11 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
   ), [records, filterCourseId, filterSemesterNumber]);
   // Semester filters represent the college's six-semester UG structure, not only
   // semesters that already have roster rows. This keeps the filter usable for an empty roster.
-  const availableFilterSemesters = useMemo(
-    () => [1, 2, 3, 4, 5, 6],
-    [],
-  );
+  const availableFilterSemesters = useMemo(() => [1, 2, 3, 4, 5, 6], []);
+  const currentYearSemesterNumbers = useMemo(() => new Set(semesters
+    .filter((semester) => semester.academicYear === semesterAcademicYear.trim() && semester.syllabusScheme === 'RCU-SEP-UG-2024')
+    .map((semester) => semester.semesterNumber)), [semesters, semesterAcademicYear]);
+  const hasMissingCurrentYearSemesters = [1, 2, 3, 4, 5, 6].some((number) => !currentYearSemesterNumbers.has(number));
 
   const loadRoster = useCallback(async () => {
     if (!enabled) return;
@@ -332,14 +333,18 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
   }, [courseId, enabled]);
 
   const createMissingSemesters = async () => {
-    if (!courseId || creatingSemesters || !/^\\d{4}-\\d{2}$/.test(semesterAcademicYear.trim())) {
+    if (!courseId || creatingSemesters || !/^[0-9]{4}-[0-9]{2}$/.test(semesterAcademicYear.trim())) {
       setMessage({ ok: false, text: 'Select a course and enter the academic year in YYYY-YY format.' });
       return;
     }
     setCreatingSemesters(true);
     setMessage(null);
     try {
-      const existingNumbers = new Set(semesters.map((semester) => semester.semesterNumber));
+      const targetYear = semesterAcademicYear.trim();
+      const targetScheme = 'RCU-SEP-UG-2024';
+      const existingNumbers = new Set(semesters
+        .filter((semester) => semester.academicYear === targetYear && semester.syllabusScheme === targetScheme)
+        .map((semester) => semester.semesterNumber));
       for (let number = 1; number <= 6; number += 1) {
         if (existingNumbers.has(number)) continue;
         await apiClient.post(`/academics/courses/${encodeURIComponent(courseId)}/semesters`, {
@@ -352,8 +357,8 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
         });
       }
       const refreshed = await apiClient.get<{ semesters: AcademicSemester[] }>(`/academics/courses/${encodeURIComponent(courseId)}/semesters`);
-      setSemesters(refreshed.semesters ?? []);
-      setMessage({ ok: true, text: 'Semester records 1–6 are ready for Admin roster imports. They remain DRAFT until officially verified.' });
+      setSemesters([...(refreshed.semesters ?? [])].sort((a, b) => b.academicYear.localeCompare(a.academicYear) || a.semesterNumber - b.semesterNumber));
+      setMessage({ ok: true, text: `Semester 1–6 for ${targetYear} are ready for Admin roster imports. They remain DRAFT until officially verified.` });
     } catch (error) {
       setMessage({ ok: false, text: error instanceof ApiError ? error.message : 'Could not create the semester records.' });
     } finally {
@@ -466,24 +471,24 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
         {courseOptions.length === 0 && !courseLoadError && <p className="mt-3 rounded-lg bg-[var(--surface-subtle)] p-3 text-xs text-[var(--muted)]">Loading available courses…</p>}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-[var(--ink-secondary)]">1. Select Course
-            <select value={courseId} onChange={(event) => setCourseId(event.target.value)} className="cg-input mt-1 h-10 w-full px-3">
+            <select value={courseId} onChange={(event) => setCourseId(event.target.value)} className="cg-input mt-1 h-12 w-full px-4 text-sm">
               <option value="">Choose course</option>
               {courseOptions.map((course) => <option key={course.id} value={course.id}>{course.code} — {course.name} ({String(course.status).toUpperCase()})</option>)}
             </select>
           </label>
           <label className="text-xs text-[var(--ink-secondary)]">2. Select Semester
-            <select value={semesterId} onChange={(event) => setSemesterId(event.target.value)} disabled={!courseId || loadingSemesters} className="cg-input mt-1 h-10 w-full px-3">
+            <select value={semesterId} onChange={(event) => setSemesterId(event.target.value)} disabled={!courseId || loadingSemesters} className="cg-input mt-1 h-12 w-full px-4 text-sm">
               <option value="">{loadingSemesters ? 'Loading semesters…' : 'Choose semester'}</option>
               {semesters.map((semester) => <option key={semester.id} value={semester.id}>Sem {semester.semesterNumber} — {semester.academicYear} ({semester.publicationStatus})</option>)}
             </select>
           </label>
         </div>
-        {courseId && semesters.length < 6 && <div className="mt-3 rounded-lg border border-[var(--line)] p-3"><p className="text-xs font-semibold text-[var(--ink)]">Missing semester records?</p><p className="mt-1 text-[11px] text-[var(--muted)]">Create any missing Semester 1–6 records for this course. They will stay DRAFT until verified; this does not publish syllabus content.</p><div className="mt-2 flex flex-wrap items-center gap-2"><input aria-label="Academic year for semester records" value={semesterAcademicYear} onChange={(event) => setSemesterAcademicYear(event.target.value)} placeholder="2026-27" className="cg-input h-9 w-32 px-2 text-xs" /><button type="button" disabled={creatingSemesters || loadingSemesters} onClick={() => void createMissingSemesters()} className="cg-button-secondary px-3 py-2 text-xs disabled:opacity-50">{creatingSemesters ? 'Creating…' : 'Create missing Semesters 1–6'}</button></div></div>}
+        {courseId && hasMissingCurrentYearSemesters && <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--surface-subtle)]/70 p-4"><p className="text-xs font-semibold text-[var(--ink)]">Missing semester records?</p><p className="mt-1 text-[11px] text-[var(--muted)]">Create any missing Semester 1–6 records for this course. They will stay DRAFT until verified; this does not publish syllabus content.</p><div className="mt-2 flex flex-wrap items-center gap-2"><input aria-label="Academic year for semester records" value={semesterAcademicYear} onChange={(event) => setSemesterAcademicYear(event.target.value)} placeholder="2026-27" className="cg-input h-11 w-36 px-3 text-sm" /><button type="button" disabled={creatingSemesters || loadingSemesters} onClick={() => void createMissingSemesters()} className="cg-button-secondary min-h-11 px-5 py-2.5 text-sm disabled:opacity-50">{creatingSemesters ? 'Creating…' : 'Create missing Semesters 1–6'}</button></div></div>}
         <div className="mt-4 rounded-lg border border-[var(--line)] p-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><p className="text-xs font-semibold text-[var(--ink)]">3. Upload Excel or CSV</p><p className="mt-1 text-[11px] text-[var(--muted)]">Required columns: Student Name, Registration Number, Semester, Email, Academic Year. Do not add Course; it is assigned above.</p></div>
             <div className="flex gap-2">
-              <button type="button" disabled={busy} onClick={() => downloadTemplate('xlsx')} className="cg-button-secondary px-3 py-2 text-xs disabled:opacity-50">Excel template</button>
+              <button type="button" disabled={busy} onClick={() => downloadTemplate('xlsx')} className="cg-button-secondary min-h-10 px-4 py-2.5 text-sm disabled:opacity-50">Excel template</button>
               <button type="button" disabled={busy} onClick={() => downloadTemplate('csv')} className="cg-button-secondary px-3 py-2 text-xs disabled:opacity-50">CSV template</button>
             </div>
           </div>
@@ -498,7 +503,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
         {message && <p role="status" className={`mt-3 rounded-lg p-3 text-xs ${message.ok ? 'bg-emerald-500/10 text-emerald-700' : 'bg-red-500/10 text-red-600'}`}>{message.text}</p>}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-[var(--ink-secondary)]">Filter by Course
-            <select value={filterCourseId} onChange={(event) => { setFilterCourseId(event.target.value); setFilterSemesterNumber(''); }} className="cg-input mt-1 h-9 w-full px-3">
+            <select value={filterCourseId} onChange={(event) => { setFilterCourseId(event.target.value); setFilterSemesterNumber(''); }} className="cg-input mt-1 h-11 w-full px-4 text-sm">
               <option value="">All courses</option>
               {courseOptions.map((course) => <option key={course.id} value={course.id}>{course.code}</option>)}
             </select>
