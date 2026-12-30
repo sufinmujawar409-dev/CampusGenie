@@ -77,7 +77,7 @@ export function KnowledgeCenterView({
       .catch(() => { if (active) setAcademicCourses([]); })
       .finally(() => { if (active) setCoursesLoading(false); });
     return () => { active = false; };
-  }, [isAuthenticated, isTeacherOrAdmin]);
+  }, [isAuthenticated, isTeacherOrAdmin, role]);
 
   // Manual Entry Form State
   const [category, setCategory] = useState<(typeof KNOWLEDGE_CATEGORIES)[number]>('College Profile');
