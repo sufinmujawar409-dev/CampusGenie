@@ -5,13 +5,11 @@ const timeSchema = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)$/, 'Time must be
 
 export const registerSchema = z
   .object({
-    name: z.string().trim().min(2).max(80),
     email: z.string().trim().email().max(160),
     password: z.string().min(8).max(128),
-    collegeStudentId: z.string().trim().min(2).max(40),
-    courseCode: z.enum(['BCA', 'BBA', 'BCOM']),
+    collegeStudentId: z.string().min(2).max(40),
   })
-  .strict(); // Blocks role or unexpected field injection
+  .strict(); // Official name and course are taken only from the Admin-approved roster.
 
 const adminPasscodeSchema = z
   .string()
@@ -318,9 +316,13 @@ export const studentRosterImportSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    const ids = value.records.map((record) => record.collegeStudentId.toUpperCase());
-    if (new Set(ids).size !== ids.length) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Duplicate college student IDs in this import.', path: ['records'] });
+    const exactIds = value.records.map((record) => record.collegeStudentId);
+    if (new Set(exactIds).size !== exactIds.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Duplicate Registration Numbers found in this import.', path: ['records'] });
+    }
+    const caseFoldedIds = exactIds.map((id) => id.toLowerCase());
+    if (new Set(caseFoldedIds).size !== caseFoldedIds.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Registration Numbers that differ only by letter case are ambiguous. Please correct the Excel/CSV file.', path: ['records'] });
     }
   });
 
