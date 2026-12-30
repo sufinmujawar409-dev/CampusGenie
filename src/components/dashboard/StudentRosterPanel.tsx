@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { apiClient, ApiError } from '../../utils/apiClient';
+import { apiClient, ApiError, PublicUser } from '../../utils/apiClient';
 import { AcademicCourse, AcademicSemester } from '../../types/campusgenie';
 
 interface RosterRecord {
@@ -244,6 +244,9 @@ function createExcelTemplate(academicYear: string, semesterNumber: number): Blob
 
 export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCourse[]; enabled: boolean }) {
   const [records, setRecords] = useState<RosterRecord[]>([]);
+  const [studentUsers, setStudentUsers] = useState<PublicUser[]>([]);
+  const [filterCourseId, setFilterCourseId] = useState('');
+  const [filterSemesterNumber, setFilterSemesterNumber] = useState('');
   const [courseId, setCourseId] = useState('');
   const [semesterId, setSemesterId] = useState('');
   const [semesters, setSemesters] = useState<AcademicSemester[]>([]);
@@ -257,12 +260,24 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
   const selectedSemester = useMemo(() => semesters.find((semester) => semester.id === semesterId) ?? null, [semesters, semesterId]);
   const validRows = useMemo(() => (previewRows ?? []).filter((row) => row.errors.length === 0), [previewRows]);
   const invalidCount = (previewRows?.length ?? 0) - validRows.length;
+  const visibleRecords = useMemo(() => records.filter((record) =>
+    (!filterCourseId || record.courseId === filterCourseId) &&
+    (!filterSemesterNumber || String(record.semesterNumber ?? '') === filterSemesterNumber)
+  ), [records, filterCourseId, filterSemesterNumber]);
+  const availableFilterSemesters = useMemo(() => Array.from(new Set(
+    records.filter((record) => !filterCourseId || record.courseId === filterCourseId)
+      .map((record) => record.semesterNumber).filter((value): value is number => typeof value === 'number')
+  )).sort((a, b) => a - b), [records, filterCourseId]);
 
   const loadRoster = useCallback(async () => {
     if (!enabled) return;
     try {
-      const result = await apiClient.get<{ records: RosterRecord[] }>('/admin/student-roster');
-      setRecords(result.records ?? []);
+      const [rosterResult, usersResult] = await Promise.all([
+        apiClient.get<{ records: RosterRecord[] }>('/admin/student-roster'),
+        apiClient.get<{ users: PublicUser[] }>('/admin/users'),
+      ]);
+      setRecords(rosterResult.records ?? []);
+      setStudentUsers((usersResult.users ?? []).filter((user) => user.role === 'STUDENT'));
     } catch (error) {
       setMessage({ ok: false, text: error instanceof ApiError ? error.message : 'Could not load student roster.' });
     }
@@ -407,8 +422,25 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
           <button type="button" disabled={busy || validRows.length === 0} onClick={() => void confirmImport()} className="cg-button-primary mt-3 px-4 py-2 text-xs disabled:opacity-50">{busy ? 'Saving…' : `Confirm and save ${validRows.length} valid row(s)`}</button>
         </div>}
         {message && <p role="status" className={`mt-3 rounded-lg p-3 text-xs ${message.ok ? 'bg-emerald-500/10 text-emerald-700' : 'bg-red-500/10 text-red-600'}`}>{message.text}</p>}
-        <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[780px] text-left text-xs"><thead><tr className="border-b border-[var(--line)] text-[var(--muted)]"><th className="py-2">Registration Number</th><th>Name</th><th>Course</th><th>Semester</th><th>Email (roster)</th><th>Academic Year</th><th>Status</th><th>Action</th></tr></thead><tbody>{records.map((record) => <tr key={record.id} className="border-b border-[var(--line)]"><td className="py-2 font-mono">{record.id}</td><td>{record.fullName}</td><td>{courses.find((course) => course.id === record.courseId)?.code ?? 'Course unavailable'}</td><td>{record.semesterNumber ? `Sem ${record.semesterNumber}` : 'Not assigned'}</td><td>{record.email || '—'}</td><td>{record.academicYear || '—'}</td><td>{record.isEligible ? 'Eligible' : 'Disabled'}</td><td><button type="button" disabled={busy || !record.semesterId} onClick={() => void toggleEligibility(record)} className="text-[var(--accent)] underline disabled:opacity-40">{record.isEligible ? 'Deactivate' : 'Reactivate'}</button></td></tr>)}</tbody></table>
-          {records.length === 0 && <p className="py-4 text-xs text-[var(--muted)]">No student records added yet.</p>}</div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-xs text-[var(--ink-secondary)]">Filter by Course
+            <select value={filterCourseId} onChange={(event) => { setFilterCourseId(event.target.value); setFilterSemesterNumber(''); }} className="cg-input mt-1 h-9 w-full px-3">
+              <option value="">All courses</option>
+              {courses.map((course) => <option key={course.id} value={course.id}>{course.code}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-[var(--ink-secondary)]">Filter by Semester
+            <select value={filterSemesterNumber} onChange={(event) => setFilterSemesterNumber(event.target.value)} className="cg-input mt-1 h-9 w-full px-3">
+              <option value="">All semesters</option>
+              {availableFilterSemesters.map((number) => <option key={number} value={String(number)}>Semester {number}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[1040px] text-left text-xs"><thead><tr className="border-b border-[var(--line)] text-[var(--muted)]"><th className="py-2">Registration Number</th><th>Name</th><th>Course</th><th>Semester</th><th>Academic Year</th><th>Roster Email</th><th>Account</th><th>Last Login</th><th>Eligibility</th><th>Action</th></tr></thead><tbody>{visibleRecords.map((record) => {
+            const account = studentUsers.find((user) => user.collegeStudentId === record.id);
+            return <tr key={record.id} className="border-b border-[var(--line)]"><td className="py-2 font-mono">{record.id}</td><td>{record.fullName}</td><td>{courses.find((course) => course.id === record.courseId)?.code ?? 'Course unavailable'}</td><td>{record.semesterNumber ? `Sem ${record.semesterNumber}` : 'Not assigned'}</td><td>{record.academicYear || '—'}</td><td>{record.email || '—'}</td><td>{account ? account.accountStatus : 'Not registered'}</td><td>{account?.lastLoginAt ? new Date(account.lastLoginAt).toLocaleString() : 'Never'}</td><td>{record.isEligible ? 'Eligible' : 'Disabled'}</td><td><button type="button" disabled={busy || !record.semesterId} onClick={() => void toggleEligibility(record)} className="text-[var(--accent)] underline disabled:opacity-40">{record.isEligible ? 'Deactivate' : 'Reactivate'}</button></td></tr>;
+          })}</tbody></table>
+          {visibleRecords.length === 0 && <p className="py-4 text-xs text-[var(--muted)]">No student records match these filters.</p>}</div>
       </>}
     </section>
   );
