@@ -14,7 +14,7 @@ const PROHIBITED_HOST_NAMES = new Set([
   '0.0.0.0', '::', 'metadata', 'metadata.goog', 'metadata.google.internal', 'instance-data',
 ]);
 
-function isProhibitedScannerIp(ipRaw: string): boolean {
+function isProhibitedNetworkIp(ipRaw: string): boolean {
   const normalized = ipRaw.trim().toLowerCase().replace(/^\\[|\\]$/g, '');
   if (!normalized || PROHIBITED_HOST_NAMES.has(normalized)) return true;
   const ipv4Candidate = normalized.startsWith('::ffff:') ? normalized.slice(7) : normalized;
@@ -448,7 +448,7 @@ export async function safeFetchOfficialSource(req: SafeFetchRequest): Promise<Sa
           pageTitle: null,
           excerpt: null,
           discoveredPdfUrls: [currentUrl.toString()],
-          bodySkippedReason: 'PDF header-only monitoring (manual upload + ClamAV scan required for ingestion)',
+          bodySkippedReason: 'PDF header-only monitoring (manual upload required for ingestion)',
         };
       }
 
