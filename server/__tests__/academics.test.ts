@@ -717,7 +717,7 @@ async function main() {
     assert.equal(unassignedVector.results.length, 0);
     console.log('  OK [9B]: Course isolation enforced at vector-search candidate stage.');
 
-    // 9A-5. Uploaded PDF approval requires a genuine ClamAV CLEAN result.
+    // 9A-5. Uploaded PDF approval proceeds without a malware scan.
     const pendingPdfAt = new Date().toISOString();
     const pdfBuffer = Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n', 'ascii');
     const pdfChecksum = crypto.createHash('sha256').update(pdfBuffer).digest('hex');
@@ -756,7 +756,7 @@ async function main() {
       id: 'doc-pdf-no-scan-required',
       collegeId: COLLEGE_ID,
       title: 'PDF approval without scan',
-      description: 'Uploaded PDF approval requires a verified ClamAV CLEAN result.',
+      description: 'Uploaded PDF approval does not require malware scanning.',
       documentType: 'Handbook',
       courseId: bca.id,
       sourceType: 'PDF',
