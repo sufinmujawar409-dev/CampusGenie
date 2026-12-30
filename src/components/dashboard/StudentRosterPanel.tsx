@@ -273,10 +273,12 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
     (!filterCourseId || record.courseId === filterCourseId) &&
     (!filterSemesterNumber || String(record.semesterNumber ?? '') === filterSemesterNumber)
   ), [records, filterCourseId, filterSemesterNumber]);
-  const availableFilterSemesters = useMemo(() => Array.from(new Set(
-    records.filter((record) => !filterCourseId || record.courseId === filterCourseId)
-      .map((record) => record.semesterNumber).filter((value): value is number => typeof value === 'number')
-  )).sort((a, b) => a - b), [records, filterCourseId]);
+  // Semester filters represent the college's six-semester UG structure, not only
+  // semesters that already have roster rows. This keeps the filter usable for an empty roster.
+  const availableFilterSemesters = useMemo(
+    () => [1, 2, 3, 4, 5, 6],
+    [],
+  );
 
   const loadRoster = useCallback(async () => {
     if (!enabled) return;
@@ -498,7 +500,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
           <label className="text-xs text-[var(--ink-secondary)]">Filter by Course
             <select value={filterCourseId} onChange={(event) => { setFilterCourseId(event.target.value); setFilterSemesterNumber(''); }} className="cg-input mt-1 h-9 w-full px-3">
               <option value="">All courses</option>
-              {courses.map((course) => <option key={course.id} value={course.id}>{course.code}</option>)}
+              {courseOptions.map((course) => <option key={course.id} value={course.id}>{course.code}</option>)}
             </select>
           </label>
           <label className="text-xs text-[var(--ink-secondary)]">Filter by Semester
