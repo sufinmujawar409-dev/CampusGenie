@@ -964,13 +964,18 @@ export class MemoryRepository implements CampusGenieRepository {
     topK: number;
     minSimilarity: number;
     documentTypes?: Array<DocumentEntity['documentType']>;
+    courseIds?: string[];
   }): Promise<{
     results: Array<{ chunk: DocumentChunkEntity; score: number }>;
     engine: 'atlas-vector-search' | 'cosine-fallback';
   }> {
-    const candidates = await this.listAllApprovedIndexedChunks({
+    if (params.courseIds && params.courseIds.length === 0) {
+      return { results: [], engine: 'cosine-fallback' };
+    }
+    const allowedCourses = params.courseIds ? new Set(params.courseIds) : null;
+    const candidates = (await this.listAllApprovedIndexedChunks({
       documentTypes: params.documentTypes,
-    });
+    })).filter((chunk) => !allowedCourses || allowedCourses.has(chunk.courseId ?? 'ALL'));
     const scored: Array<{ chunk: DocumentChunkEntity; score: number }> = [];
     for (const chunk of candidates) {
       const a = params.queryVector;
