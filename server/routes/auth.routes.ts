@@ -635,11 +635,16 @@ authRouter.post('/resend-student-email-otp', sensitiveActionLimiter, async (req:
     const otp = String(crypto.randomInt(100000, 1000000));
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex');
-    await repo.saveAdminSetupToken({
-      tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: user.id, invitedBy: null,
-      createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
-      failedAttempts: 0, resendCount: (latest.resendCount ?? 0) + 1, lastSentAt: now,
-    });
+    try {
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: user.id, invitedBy: null,
+        createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
+        failedAttempts: 0, resendCount: (latest.resendCount ?? 0) + 1, lastSentAt: now,
+      });
+    } catch (saveError) {
+      await repo.rollbackStudentEmailOtpResend(latest.tokenHash, now, latest.lastSentAt ?? latest.createdAt, latest.resendCount ?? 0).catch(() => false);
+      throw saveError;
+    }
     await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
     sendSuccess(res, { verificationRequired: true, emailHint: maskEmailHint(email) }, 'A new verification code has been sent.', 202);
   } catch (err) { next(err); }
