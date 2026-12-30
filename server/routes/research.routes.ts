@@ -375,7 +375,7 @@ researchRouter.post(
 
       // NOTE: Approving a candidate marks the research change as reviewed only.
       // It NEVER auto-overwrites structured academic course/semester/subject tables
-      // and NEVER bypasses ClamAV scanning / Knowledge Center approval for RAG indexing.
+      // and NEVER bypasses Knowledge Center approval for RAG indexing.
       const updated = await repo.updateResearchCandidate(candidate.id, {
         reviewStatus: nextReviewStatus,
         ...(parsed.verificationStatus ? { verificationStatus: parsed.verificationStatus } : {}),
