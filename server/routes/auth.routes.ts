@@ -48,6 +48,7 @@ import {
   forgotPasswordSchema,
   loginSchema,
   registerSchema,
+  resendStudentEmailOtpSchema,
   resetPasswordSchema,
   verifyStudentEmailOtpSchema,
 } from '../utils/validation';
@@ -606,6 +607,42 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
     }
     next(err);
   }
+});
+
+
+authRouter.post('/resend-student-email-otp', sensitiveActionLimiter, async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const parsed = resendStudentEmailOtpSchema.parse(req.body);
+    const email = normalizeEmail(parsed.email);
+    const repo = getRepository();
+    const user = await repo.findUserByEmail(email);
+    const latest = await repo.findLatestStudentEmailOtp(email);
+    if (!user || user.role !== 'STUDENT' || user.accountStatus !== 'DEACTIVATED' || user.emailVerifiedAt || !latest || latest.userId !== user.id) {
+      sendError(res, 400, 'VALIDATION_ERROR', 'Unable to resend verification code.');
+      return;
+    }
+    if ((latest.resendCount ?? 0) >= 3) {
+      sendError(res, 429, 'RATE_LIMITED', 'Maximum resend limit reached. Please contact college support.');
+      return;
+    }
+    const lastSentAt = new Date(latest.lastSentAt ?? latest.createdAt).getTime();
+    if (Date.now() - lastSentAt < 60_000) {
+      sendError(res, 429, 'RATE_LIMITED', 'Please wait 60 seconds between verification code requests.');
+      return;
+    }
+    const now = new Date().toISOString();
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex');
+    await repo.saveAdminSetupToken({
+      tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email, userId: user.id, invitedBy: null,
+      createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
+      failedAttempts: 0, resendCount: (latest.resendCount ?? 0) + 1, lastSentAt: now,
+    });
+    await repo.consumeAdminSetupToken(latest.tokenHash, now, 'STUDENT_EMAIL_VERIFY');
+    await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
+    sendSuccess(res, { verificationRequired: true, emailHint: maskEmailHint(email) }, 'A new verification code has been sent.', 202);
+  } catch (err) { next(err); }
 });
 
 authRouter.post('/verify-student-email', sensitiveActionLimiter, async (req: AuthenticatedRequest, res: Response, next) => {
