@@ -395,7 +395,7 @@ export const emailService: EmailService = {
     const provider = await getActiveEmailProviderAsync();
     if (provider === 'none') throw new EmailDeliveryError('SMTP_NOT_CONFIGURED', 'Student email verification is not configured on the server.', 503);
     const recipient = params.to.trim().toLowerCase();
-    if (!extractValidEmail(recipient) || !/^\\d{6}$/.test(params.otp)) throw new EmailDeliveryError('INVALID_EMAIL_INPUT', 'Invalid student verification email details.', 400);
+    if (!extractValidEmail(recipient) || !/^\d{6}$/.test(params.otp)) throw new EmailDeliveryError('INVALID_EMAIL_INPUT', 'Invalid student verification email details.', 400);
     const subject = 'CampusGenie — Student Email Verification Code';
     const expiry = new Date(params.expiresAt).toUTCString();
     const text = `Your CampusGenie student verification code is ${params.otp}. It expires at ${expiry}. Do not share this code.`;
