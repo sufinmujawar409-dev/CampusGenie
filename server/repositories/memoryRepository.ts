@@ -157,7 +157,7 @@ export class MemoryRepository implements CampusGenieRepository {
         user.role === 'STUDENT' &&
         user.collegeStudentId &&
         existing.role === 'STUDENT' &&
-        existing.collegeStudentId?.trim() === user.collegeStudentId.trim() &&
+        existing.collegeStudentId?.trim().toUpperCase() === user.collegeStudentId.trim().toUpperCase() &&
         existing.collegeId === COLLEGE_ID
       ) {
         throw new DuplicateResourceError('Duplicate college student ID.');
