@@ -589,7 +589,7 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
     const otp = String(crypto.randomInt(100000, 1000000));
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     await repo.saveAdminSetupToken({
-      tokenHash: hashOpaqueToken(`student-email-otp:${email}:${otp}`), purpose: 'STUDENT_EMAIL_VERIFY',
+      tokenHash: crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex'), purpose: 'STUDENT_EMAIL_VERIFY',
       email, userId: user.id, invitedBy: null, createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
     });
     await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
@@ -613,7 +613,7 @@ authRouter.post('/verify-student-email', sensitiveActionLimiter, async (req: Aut
     const parsed = verifyStudentEmailOtpSchema.parse(req.body);
     const email = normalizeEmail(parsed.email);
     const repo = getRepository();
-    const tokenHash = hashOpaqueToken(`student-email-otp:${email}:${parsed.otp}`);
+    const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${parsed.otp}`).digest('hex');
     const token = await repo.consumeAdminSetupToken(tokenHash, new Date().toISOString(), 'STUDENT_EMAIL_VERIFY');
     if (!token?.userId || token.email !== email) {
       sendError(res, 400, 'VALIDATION_ERROR', 'Verification code is invalid or expired.');
