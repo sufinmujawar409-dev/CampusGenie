@@ -6,7 +6,7 @@ Build an Admin-managed syllabus import workflow for CampusGenie, limited to KLE 
 ## Confirmed product decisions
 - Admin can upload one PDF for one semester, multiple semester PDFs together, or one combined PDF containing multiple semesters.
 - Admin chooses the course before upload.
-- Extract all fields that are actually present: course, semester, academic year, syllabus scheme, subject name/code/type, credits, lecture/practical/tutorial hours, objectives/outcomes, units/chapters/descriptions, practicals/labs, assignments, assessment/marks, textbooks/authors/references.
+- Do not include OCR. Only text-based PDFs with selectable text are supported; image-only scanned PDFs must be held with a clear unsupported-file explanation.\n- Extract all fields that are actually present: course, semester, academic year, syllabus scheme, subject name/code/type, credits, lecture/practical/tutorial hours, objectives/outcomes, units/chapters/descriptions, practicals/labs, assignments, assessment/marks, textbooks/authors/references.
 - Preserve the source language (English, Kannada, or Hindi). Do not translate or rewrite official names.
 - Publish automatically only when extraction and validation are sufficiently reliable. Hold incomplete/ambiguous records for correction; do not invent missing data.
 - Replacing a syllabus makes the new successful version current and archives the previous version. If processing fails, the previous published version remains current.
@@ -65,7 +65,7 @@ Alternative terminal/review states: NEEDS_CORRECTION, FAILED. Keep the previous 
 6. A successful replacement archives the prior version and exposes the new current version.
 7. Students can see structured syllabus and open the original PDF.
 8. RAG citations resolve to the correct current PDF version and page.
-9. English/Kannada/Hindi source text is preserved without automatic translation.
+9. English/Kannada/Hindi source text is preserved without automatic translation.\n10. Scanned image-only PDFs are not processed with OCR; they are marked NEEDS_CORRECTION.\n11. The extraction validator rejects missing readable pages, filters out-of-range page citations, and leaves missing values empty rather than inventing them.
 10. Tests cover Admin-only writes, student course scoping, version rollback safety, duplicate uploads, extraction failure, and citation correctness.
 
 ## Delivery stages
