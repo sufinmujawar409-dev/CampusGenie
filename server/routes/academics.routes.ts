@@ -541,6 +541,28 @@ academicsRouter.patch(
   },
 );
 
+// Teachers receive only courses assigned by Admin; Admins can inspect all active courses.
+academicsRouter.get('/my-teaching-courses', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const repo = getRepository();
+    if (req.user!.role === 'ADMIN') {
+      const courses = await repo.listAcademicCourses({ status: 'ACTIVE' });
+      sendSuccess(res, { courses }, 'Teaching courses retrieved');
+      return;
+    }
+    if (req.user!.role !== 'TEACHER') {
+      sendError(res, 403, 'FORBIDDEN', 'Only teachers can access teaching assignments.');
+      return;
+    }
+    const assignedIds = req.user!.assignedCourseIds ?? [];
+    const courses = (await Promise.all(assignedIds.map((id) => repo.findAcademicCourseById(id))))
+      .filter((course): course is NonNullable<typeof course> => Boolean(course && course.status === 'ACTIVE'));
+    sendSuccess(res, { courses }, 'Teaching courses retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ===== Admin-managed Teacher Course Assignments =====
 
 academicsRouter.put(
