@@ -611,8 +611,8 @@ adminRouter.post(
         return;
       }
 
-      // Clear legacy ClamAV-only failure states for still-pending PDFs. ClamAV has
-      // been removed; the document is revalidated structurally and then processed.
+      // Clear legacy scanner failure states for still-pending PDFs. They are revalidated
+      // structurally and then processed under the current no-malware-scan workflow.
       if (
         doc.sourceType !== 'MANUAL' &&
         currentVersion.approvalStatus === 'PENDING' &&
