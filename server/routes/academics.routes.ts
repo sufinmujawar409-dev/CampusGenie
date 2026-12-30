@@ -328,7 +328,12 @@ academicsRouter.get(
       const repo = getRepository();
       const course = await repo.findAcademicCourseById(req.params.courseId);
       const semester = await repo.findAcademicSemesterById(req.params.semesterId);
-      if (!course || !semester || semester.courseId !== course.id) {
+      if (
+        !course ||
+        !semester ||
+        semester.courseId !== course.id ||
+        (req.user!.role === 'STUDENT' && course.id !== req.user!.registeredCourseId)
+      ) {
         sendError(res, 404, 'NOT_FOUND', 'Course or semester not found.');
         return;
       }
@@ -368,6 +373,8 @@ academicsRouter.get('/subjects/:id', async (req: AuthenticatedRequest, res: Resp
       if (
         !course ||
         !semester ||
+        subject.courseId !== req.user!.registeredCourseId ||
+        semester.courseId !== course.id ||
         course.status !== 'ACTIVE' ||
         semester.publicationStatus !== 'APPROVED' ||
         subject.publicationStatus !== 'APPROVED'
@@ -659,10 +666,35 @@ academicsRouter.patch('/my-profile', async (req: AuthenticatedRequest, res: Resp
   try {
     const parsed = updateStudentAcademicProfileSchema.parse(req.body);
     const repo = getRepository();
+    const currentUser = await repo.findUserById(req.user!.id);
+    if (!currentUser) {
+      sendError(res, 404, 'NOT_FOUND', 'User not found.');
+      return;
+    }
 
-    let courseId: string | null = parsed.registeredCourseId ?? null;
-    let semesterId: string | null = parsed.registeredSemesterId ?? null;
-    let academicYear: string | null = parsed.registeredAcademicYear ?? null;
+    if (
+      req.user!.role === 'STUDENT' &&
+      parsed.registeredCourseId !== undefined &&
+      parsed.registeredCourseId !== (currentUser.registeredCourseId ?? null)
+    ) {
+      sendError(res, 403, 'FORBIDDEN', 'Students cannot change their registered course. Contact Admin for an approved correction.');
+      return;
+    }
+
+    let courseId: string | null =
+      req.user!.role === 'STUDENT'
+        ? currentUser.registeredCourseId ?? null
+        : parsed.registeredCourseId !== undefined
+          ? parsed.registeredCourseId
+          : currentUser.registeredCourseId ?? null;
+    let semesterId: string | null =
+      parsed.registeredSemesterId !== undefined
+        ? parsed.registeredSemesterId
+        : currentUser.registeredSemesterId ?? null;
+    let academicYear: string | null =
+      parsed.registeredAcademicYear !== undefined
+        ? parsed.registeredAcademicYear
+        : currentUser.registeredAcademicYear ?? null;
 
     if (courseId) {
       const course = await repo.findAcademicCourseById(courseId);
