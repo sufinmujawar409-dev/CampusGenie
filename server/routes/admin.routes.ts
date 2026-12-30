@@ -34,6 +34,7 @@ import {
   adminInviteCreateSchema,
   adminUpdateRoleSchema,
   adminUpdateUserSchema,
+  studentRosterImportSchema,
   modelConfigSchema,
   rejectDocumentSchema,
   usageLimitsSchema,
@@ -64,6 +65,50 @@ async function readBoundedStream(
 
 // Strictly Admin-only routes — never expose private student notes or conversations.
 adminRouter.use(requireAuth, requireRole('ADMIN'));
+
+// Student eligibility roster — only Admin can add or update official student records.
+adminRouter.get('/student-roster', async (_req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const records = await getRepository().listStudentRoster();
+    sendSuccess(res, { records }, 'Student eligibility roster retrieved');
+  } catch (err) {
+    next(err);
+  }
+});
+
+adminRouter.put(
+  '/student-roster/import',
+  sensitiveActionLimiter,
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const parsed = studentRosterImportSchema.parse(req.body);
+      const repo = getRepository();
+      const now = new Date().toISOString();
+      const records = parsed.records.map((item) => ({
+        id: item.collegeStudentId.trim().toUpperCase(),
+        collegeId: COLLEGE_ID,
+        fullName: item.fullName.trim(),
+        courseId: item.courseId.trim(),
+        isEligible: item.isEligible,
+        createdAt: now,
+        updatedAt: now,
+      }));
+      const savedCount = await repo.saveStudentRosterRecords(records);
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'STUDENT_ROSTER_IMPORTED',
+        targetType: 'SECURITY',
+        targetId: null,
+        summary: `Admin imported or updated ${savedCount} student eligibility roster record(s).`,
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { savedCount }, 'Student eligibility roster imported');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 // Users management
 adminRouter.get('/users', async (_req: AuthenticatedRequest, res: Response, next) => {
