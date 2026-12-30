@@ -185,6 +185,18 @@ async function main() {
       [bca.id],
       'Teacher should receive only courses assigned by Admin',
     );
+    const studentCourses = await api(baseUrl, 'GET', '/academics/courses', student.token);
+    assert.deepEqual(
+      studentCourses.json?.data.courses.map((course: { id: string }) => course.id),
+      [bca.id],
+      'Student course listing must expose only the registered course',
+    );
+    const unassignedTeacherCourses = await api(baseUrl, 'GET', '/academics/courses', teacher2.token);
+    assert.deepEqual(
+      unassignedTeacherCourses.json?.data.courses,
+      [],
+      'Teacher without assignments must not browse the full course catalogue',
+    );
     assert.equal(
       (await api(baseUrl, 'PUT', `/academics/teachers/${teacher.user.id}/courses`, teacher.token, { courseIds: [bcom.id] })).status,
       403,
@@ -315,6 +327,11 @@ async function main() {
       (await api(baseUrl, 'GET', `/academics/subjects/${createdSubjectId}`, bcomSubjectStudent.token)).status,
       404,
       'Student cannot read another course subject by its direct ID',
+    );
+    assert.equal(
+      (await api(baseUrl, 'GET', `/academics/subjects/${createdSubjectId}`, teacher2.token)).status,
+      404,
+      'Teacher cannot read a subject outside their Admin-assigned courses by direct ID',
     );
 
     const dupSubName = await api(
