@@ -474,5 +474,5 @@ export type CampusGenieApiClient = ReturnType<typeof createApiClient>;
  * Connects the frontend to the Render backend.
  */
 export const apiClient = createApiClient({
-  baseUrl: import.meta.env.VITE_API_BASE_URL || '/api/v1',
+  baseUrl: import.meta.env.PROD ? '/api/v1' : (import.meta.env.VITE_API_BASE_URL || '/api/v1'),
 });
