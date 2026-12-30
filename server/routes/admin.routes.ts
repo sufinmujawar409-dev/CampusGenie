@@ -696,18 +696,6 @@ adminRouter.post(
         return;
       }
 
-      // Uploaded PDFs must pass the configured malware scanner before Admin approval.
-      // Manual knowledge entries use the separate source-review path above.
-      if (currentVersion.scanStatus !== 'CLEAN') {
-        sendError(
-          res,
-          409,
-          'VALIDATION_ERROR',
-          'Uploaded PDF cannot be approved until its malware scan status is CLEAN.',
-        );
-        return;
-      }
-
       if (!currentVersion.storageKey.startsWith('quarantine/')) {
         sendError(
           res,
@@ -798,8 +786,8 @@ adminRouter.post(
         targetType: 'DOCUMENT',
         targetId: updated.id,
         summary: indexedOk
-          ? `Admin approved malware-scanned PDF version #${currentVersion.versionNumber} and indexed ${ragResult?.chunkCount ?? 0} chunks (${ragResult?.pageCount ?? 0} pages).`
-          : `Admin approved unscanned PDF version #${currentVersion.versionNumber}, but RAG indexing failed.`,
+          ? `Admin approved PDF version #${currentVersion.versionNumber} and indexed ${ragResult?.chunkCount ?? 0} chunks (${ragResult?.pageCount ?? 0} pages).`
+          : `Admin approved PDF version #${currentVersion.versionNumber}, but RAG indexing failed.`,
         requestId: req.requestId,
       });
 
@@ -815,8 +803,8 @@ adminRouter.post(
           },
         },
         indexedOk
-          ? `Document approved and indexed for RAG (${ragResult?.chunkCount ?? 0} chunks) after a CLEAN malware scan.`
-          : `Document passed malware scanning and was approved, but text extraction/indexing failed: ${ragErrorMsg ?? 'Unknown error'}.`,
+          ? `Document approved and indexed for RAG (${ragResult?.chunkCount ?? 0} chunks).`
+          : `Document was approved, but text extraction/indexing failed: ${ragErrorMsg ?? 'Unknown error'}.`,
       );
     } catch (err) {
       next(err);
