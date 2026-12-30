@@ -122,7 +122,7 @@ export function AdminDashboard({
     setLoading(true);
     setLoadError(null);
 
-    const [usersRes, docsRes, logsRes, limitsRes, modelsRes] = await Promise.allSettled([
+    const [usersRes, coursesRes, docsRes, logsRes, limitsRes, modelsRes] = await Promise.allSettled([
       apiClient.get<{ users: PublicUser[] }>('/admin/users'),
       apiClient.get<{ courses: AcademicCourse[] }>('/academics/courses'),
       apiClient.get<{ documents: BackendPendingDoc[] }>('/admin/documents/pending'),
