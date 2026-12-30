@@ -6,7 +6,7 @@ import { processApprovedDocument } from '../rag/ragPipeline';
 import { chunker } from '../rag/chunker';
 import { configureStorageForTest } from '../repositories';
 import { configureObjectStorageForTest } from '../storage';
-import type { ObjectStorageAdapter, StoredObjectRef } from '../rag/contracts';
+import type { ObjectStorageAdapter } from '../rag/contracts';
 import { MemoryRepository } from '../repositories/memoryRepository';
 import { COLLEGE_ID, UserEntity } from '../types/domain';
 import { AppError } from '../utils/apiResponse';
