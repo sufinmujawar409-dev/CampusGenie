@@ -52,8 +52,18 @@ academicsRouter.get('/courses', async (req: AuthenticatedRequest, res: Response,
 
     const role = req.user!.role;
     if (role === 'STUDENT') {
-      const courses = await repo.listAcademicCourses({ status: 'ACTIVE' });
-      sendSuccess(res, { courses }, 'Active courses retrieved');
+      const courseId = req.user!.registeredCourseId;
+      const course = courseId ? await repo.findAcademicCourseById(courseId) : null;
+      const courses = course?.status === 'ACTIVE' ? [course] : [];
+      sendSuccess(res, { courses }, 'Registered course retrieved');
+      return;
+    }
+
+    if (role === 'TEACHER') {
+      const assignedIds = req.user!.assignedCourseIds ?? [];
+      const assigned = await Promise.all(assignedIds.map((id) => repo.findAcademicCourseById(id)));
+      const courses = assigned.filter((course): course is NonNullable<typeof course> => Boolean(course && course.status === 'ACTIVE'));
+      sendSuccess(res, { courses }, 'Assigned courses retrieved');
       return;
     }
 
@@ -191,7 +201,9 @@ academicsRouter.get(
       if (
         !course ||
         (req.user!.role === 'STUDENT' &&
-          (course.status !== 'ACTIVE' || course.id !== req.user!.registeredCourseId))
+          (course.status !== 'ACTIVE' || course.id !== req.user!.registeredCourseId)) ||
+        (req.user!.role === 'TEACHER' &&
+          !(req.user!.assignedCourseIds ?? []).includes(course.id))
       ) {
         sendError(res, 404, 'NOT_FOUND', 'Course not found.');
         return;
@@ -336,7 +348,9 @@ academicsRouter.get(
         !course ||
         !semester ||
         semester.courseId !== course.id ||
-        (req.user!.role === 'STUDENT' && course.id !== req.user!.registeredCourseId)
+        (req.user!.role === 'STUDENT' && course.id !== req.user!.registeredCourseId) ||
+        (req.user!.role === 'TEACHER' &&
+          !(req.user!.assignedCourseIds ?? []).includes(course.id))
       ) {
         sendError(res, 404, 'NOT_FOUND', 'Course or semester not found.');
         return;
@@ -369,19 +383,23 @@ academicsRouter.get('/subjects/:id', async (req: AuthenticatedRequest, res: Resp
       sendError(res, 404, 'NOT_FOUND', 'Subject not found.');
       return;
     }
-    if (req.user!.role === 'STUDENT') {
+    if (req.user!.role !== 'ADMIN') {
       const [course, semester] = await Promise.all([
         repo.findAcademicCourseById(subject.courseId),
         repo.findAcademicSemesterById(subject.semesterId),
       ]);
+      const hasCourseAccess =
+        req.user!.role === 'STUDENT'
+          ? subject.courseId === req.user!.registeredCourseId
+          : (req.user!.assignedCourseIds ?? []).includes(subject.courseId);
       if (
         !course ||
         !semester ||
-        subject.courseId !== req.user!.registeredCourseId ||
+        !hasCourseAccess ||
         semester.courseId !== course.id ||
         course.status !== 'ACTIVE' ||
-        semester.publicationStatus !== 'APPROVED' ||
-        subject.publicationStatus !== 'APPROVED'
+        (req.user!.role === 'STUDENT' &&
+          (semester.publicationStatus !== 'APPROVED' || subject.publicationStatus !== 'APPROVED'))
       ) {
         sendError(res, 404, 'NOT_FOUND', 'Subject not found.');
         return;
