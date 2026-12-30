@@ -626,12 +626,12 @@ authRouter.post('/resend-student-email-otp', sensitiveActionLimiter, async (req:
       sendError(res, 429, 'RATE_LIMITED', 'Maximum resend limit reached. Please contact college support.');
       return;
     }
-    const lastSentAt = new Date(latest.lastSentAt ?? latest.createdAt).getTime();
-    if (Date.now() - lastSentAt < 60_000) {
-      sendError(res, 429, 'RATE_LIMITED', 'Please wait 60 seconds between verification code requests.');
+    const now = new Date().toISOString();
+    const claimed = await repo.claimStudentEmailOtpResend(latest.tokenHash, now, 60_000, 3);
+    if (!claimed) {
+      sendError(res, 429, 'RATE_LIMITED', 'Please wait 60 seconds or try again after the current verification request finishes.');
       return;
     }
-    const now = new Date(Math.max(Date.now(), new Date(latest.createdAt).getTime() + 1)).toISOString();
     const otp = String(crypto.randomInt(100000, 1000000));
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     const tokenHash = crypto.createHmac('sha256', env.jwtSecret).update(`student-email-otp:${email}:${otp}`).digest('hex');
@@ -640,7 +640,6 @@ authRouter.post('/resend-student-email-otp', sensitiveActionLimiter, async (req:
       createdAt: now, expiresAt, verifiedAt: null, usedAt: null,
       failedAttempts: 0, resendCount: (latest.resendCount ?? 0) + 1, lastSentAt: now,
     });
-    await repo.consumeAdminSetupToken(latest.tokenHash, now, 'STUDENT_EMAIL_VERIFY');
     await emailService.sendStudentEmailOtp({ to: email, otp, expiresAt });
     sendSuccess(res, { verificationRequired: true, emailHint: maskEmailHint(email) }, 'A new verification code has been sent.', 202);
   } catch (err) { next(err); }
