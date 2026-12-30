@@ -188,7 +188,11 @@ academicsRouter.get(
     try {
       const repo = getRepository();
       const course = await repo.findAcademicCourseById(req.params.courseId);
-      if (!course || (req.user!.role === 'STUDENT' && course.status !== 'ACTIVE')) {
+      if (
+        !course ||
+        (req.user!.role === 'STUDENT' &&
+          (course.status !== 'ACTIVE' || course.id !== req.user!.registeredCourseId))
+      ) {
         sendError(res, 404, 'NOT_FOUND', 'Course not found.');
         return;
       }
