@@ -93,6 +93,17 @@ adminRouter.put(
         sendError(res, 400, 'VALIDATION_ERROR', 'The selected semester does not belong to the selected course.');
         return;
       }
+      const existingRoster = await repo.listStudentRoster();
+      const caseOnlyCollision = parsed.records.find((item) =>
+        existingRoster.some((existing) =>
+          existing.id !== item.collegeStudentId.trim() &&
+          existing.id.toLowerCase() === item.collegeStudentId.trim().toLowerCase(),
+        ),
+      );
+      if (caseOnlyCollision) {
+        sendError(res, 409, 'VALIDATION_ERROR', 'A Registration Number with the same letters but different letter case already exists. Use the exact original Registration Number from the official college record.');
+        return;
+      }
       const yearMismatch = parsed.records.find(
         (item) => item.academicYear.trim().toLowerCase() !== semester.academicYear.trim().toLowerCase(),
       );
