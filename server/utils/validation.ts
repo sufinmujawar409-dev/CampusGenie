@@ -731,6 +731,10 @@ export const researchReviewActionSchema = z
     }
   });
 
+export const classifyLegacyDocumentSchema = z.object({
+  courseId: z.string().trim().min(2).max(120),
+}).strict();
+
 export const assignTeacherCoursesSchema = z.object({
   courseIds: z.array(z.string().trim().min(2).max(120)).max(30),
 }).strict();
