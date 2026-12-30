@@ -239,6 +239,7 @@ documentsRouter.post(
         title: req.headers['x-doc-title'],
         description: req.headers['x-doc-description'],
         documentType: req.headers['x-doc-type'],
+        courseId: req.headers['x-doc-course-id'] ?? 'ALL',
         fileName: req.headers['x-doc-file-name'],
       });
 
@@ -320,6 +321,7 @@ documentsRouter.post(
           title: parsedMeta.title,
           description: parsedMeta.description,
           documentType: parsedMeta.documentType,
+          courseId: parsedMeta.courseId,
           sourceType: 'PDF',
           submittedBy: req.user!.id,
           approvalStatus: 'PENDING',
@@ -565,6 +567,7 @@ documentsRouter.post(
         title: parsed.title,
         description: parsed.description,
         documentType: parsed.category,
+        courseId: parsed.courseId,
         sourceType: 'MANUAL',
         submittedBy: req.user!.id,
         approvalStatus: 'PENDING',
