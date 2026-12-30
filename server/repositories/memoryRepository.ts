@@ -273,6 +273,21 @@ export class MemoryRepository implements CampusGenieRepository {
     return rec ? { ...rec } : null;
   }
 
+  async findLatestStudentEmailOtp(email: string): Promise<AdminSetupTokenEntity | null> {
+    const records = [...this.adminSetupTokens.values()].filter((rec) => rec.purpose === 'STUDENT_EMAIL_VERIFY' && rec.email === email && rec.usedAt === null);
+    records.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return records[0] ? { ...records[0] } : null;
+  }
+
+  async incrementStudentEmailOtpAttempts(hash: string, maxAttempts: number): Promise<number | null> {
+    const rec = this.adminSetupTokens.get(hash);
+    if (!rec || rec.purpose !== 'STUDENT_EMAIL_VERIFY' || rec.usedAt !== null || new Date(rec.expiresAt).getTime() <= Date.now()) return null;
+    const attempts = (rec.failedAttempts ?? 0) + 1;
+    if (attempts > maxAttempts) return null;
+    this.adminSetupTokens.set(hash, { ...rec, failedAttempts: attempts });
+    return attempts;
+  }
+
   async markAdminSetupTokenVerified(
     hash: string,
     verifiedAt: string,
