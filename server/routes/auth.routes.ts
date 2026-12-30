@@ -564,7 +564,7 @@ authRouter.post('/register', sensitiveActionLimiter, async (req: AuthenticatedRe
     const collegeStudentId = parsed.collegeStudentId.trim().toUpperCase();
     const repo = getRepository();
     const roster = await repo.findStudentRosterRecord(collegeStudentId);
-    if (!roster || !roster.isEligible || roster.fullName.trim().toLowerCase().replace(/\\s+/g, ' ') !== parsed.name.trim().toLowerCase().replace(/\\s+/g, ' ')) {
+    if (!roster || !roster.isEligible || roster.fullName.trim().toLowerCase().replace(/\s+/g, ' ') !== parsed.name.trim().toLowerCase().replace(/\s+/g, ' ')) {
       sendError(res, 400, 'VALIDATION_ERROR', 'Student details could not be matched with the Admin-approved college roster.');
       return;
     }
