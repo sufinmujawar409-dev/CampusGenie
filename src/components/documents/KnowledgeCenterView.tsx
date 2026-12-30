@@ -577,7 +577,7 @@ export function KnowledgeCenterView({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
-                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.find((v) => v.versionId === doc.currentVersionId)?.scanStatus === 'CLEAN' && (
+                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.find((v) => v.versionId === doc.currentVersionId)&& (
                               <>
                                 <button
                                   type="button"
@@ -828,7 +828,7 @@ export function KnowledgeCenterView({
               Upload Official College PDF
             </h2>
             <p className="mt-1 text-xs text-[var(--muted)]">
-              Securely upload official PDF circulars, handbooks, and syllabi (max 20 MB). Files pass through private quarantine storage, automated ClamAV malware scanning, and Admin review.
+              Securely upload official PDF circulars, handbooks, and syllabi (max 20 MB). Files are stored privately and sent to Admin review. Malware scanning is not required.
             </p>
           </div>
 
@@ -976,7 +976,7 @@ export function KnowledgeCenterView({
                             className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--teal)] text-white hover:opacity-90"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>Approve without scan</span>
+                            <span>Approve</span>
                           </button>
                         </div>
                       </div>
