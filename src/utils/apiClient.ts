@@ -29,6 +29,7 @@ export interface PublicUser {
   updatedAt: string;
   lastLoginAt: string | null;
   registeredCourseId?: string | null;
+  assignedCourseIds?: string[];
 }
 
 export interface ApiSuccessEnvelope<T> {
