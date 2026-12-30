@@ -426,7 +426,6 @@ documentsRouter.post(
             scanStatus: 'NOT_SCANNED_PREVIEW',
             processingState: 'PENDING_APPROVAL',
             readyForApproval: true,
-            scannerConfigured: false,
           },
         },
         'PDF uploaded to private quarantine and queued for Admin approval. No malware scan is required.',
