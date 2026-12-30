@@ -6,6 +6,7 @@ import { env } from '../config/env';
 import { configureStorageForTest } from '../repositories';
 import { MemoryRepository } from '../repositories/memoryRepository';
 import { issueAdminSetupToken } from '../security/adminPasscodeService';
+import { setEmailTransportFactoryForTest } from '../services/emailService';
 import {
   SESSION_COOKIE_NAME,
   computePasscodeFingerprint,
@@ -560,6 +561,136 @@ async function runTests() {
         '10.10.0.8',
       );
       assert.equal(stuLogin.status, 401);
+
+      // Exercise the complete student signup + email OTP flow using a fake SMTP
+      // transport. No real email is sent and no real SMTP credentials are used.
+      const existingBca = (await repo.listAcademicCourses()).find((course) => course.codeNormalized === 'BCA');
+      const courseId = existingBca?.id ?? 'test-course-bca';
+      if (!existingBca) {
+        const now = new Date().toISOString();
+        await repo.createAcademicCourse({
+          id: courseId,
+          collegeId: COLLEGE_ID,
+          code: 'BCA',
+          codeNormalized: 'BCA',
+          name: 'Bachelor of Computer Applications',
+          degreeLevel: 'UG',
+          durationYears: null,
+          expectedSemesters: null,
+          description: 'Test course for student OTP registration.',
+          universityAffiliation: 'Test',
+          status: 'ACTIVE',
+          verificationStatus: 'NOT_YET_VERIFIED',
+          sourceInfo: null,
+          createdBy: initialAdminId,
+          updatedBy: initialAdminId,
+          createdAt: now,
+          updatedAt: now,
+        });
+      } else if (existingBca.status !== 'ACTIVE') {
+        await repo.updateAcademicCourse(existingBca.id, { status: 'ACTIVE' });
+      }
+
+      const studentEmail = 'otp.flow.student@gmail.com';
+      const studentId = 'CG-OTP-001';
+      const rosterNow = new Date().toISOString();
+      await repo.saveStudentRosterRecords([{
+        id: studentId,
+        collegeId: COLLEGE_ID,
+        fullName: 'Asha OTP Student',
+        courseId,
+        isEligible: true,
+        createdAt: rosterNow,
+        updatedAt: rosterNow,
+      }]);
+
+      const originalEmailProvider = env.emailDeliveryProvider;
+      const originalSmtp = { ...env.smtp };
+      let capturedOtp = '';
+      try {
+        env.emailDeliveryProvider = 'smtp';
+        env.smtp.host = 'smtp.test.invalid';
+        env.smtp.port = 587;
+        env.smtp.user = 'sender@example.com';
+        env.smtp.appPassword = 'test-only-password';
+        env.smtp.from = 'CampusGenie <sender@example.com>';
+        env.smtp.configured = true;
+        setEmailTransportFactoryForTest(() => ({
+          sendMail: async (message) => {
+            const text = String(message.text ?? '');
+            const match = text.match(/verification code is (\\d{6})/i);
+            capturedOtp = match?.[1] ?? '';
+            return { messageId: 'campusgenie-test-email' };
+          },
+        }));
+
+        const validRegistration = await reqJson(
+          baseUrl,
+          '/auth/register',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              name: 'Asha OTP Student',
+              email: studentEmail,
+              password: 'StudentPassword#1',
+              collegeStudentId: studentId,
+              courseCode: 'BCA',
+            }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(validRegistration.status, 202);
+        assert.equal(validRegistration.body.data?.verificationRequired, true);
+        assert.match(capturedOtp, /^\\d{6}$/);
+
+        const pendingStudent = await repo.findUserByEmail(studentEmail);
+        assert(pendingStudent);
+        assert.equal(pendingStudent.accountStatus, 'DEACTIVATED');
+        assert.equal(pendingStudent.emailVerifiedAt, null);
+
+        const wrongOtp = await reqJson(
+          baseUrl,
+          '/auth/verify-student-email',
+          {
+            method: 'POST',
+            body: JSON.stringify({ email: studentEmail, otp: '000000' === capturedOtp ? '111111' : '000000' }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(wrongOtp.status, 400);
+        assert.equal((await repo.findUserByEmail(studentEmail))?.accountStatus, 'DEACTIVATED');
+
+        const verifiedStudent = await reqJson<{ user: { id: string; role: string; accountStatus: string } }>(
+          baseUrl,
+          '/auth/verify-student-email',
+          {
+            method: 'POST',
+            body: JSON.stringify({ email: studentEmail, otp: capturedOtp }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(verifiedStudent.status, 200);
+        assert.equal(verifiedStudent.body.data?.user.role, 'STUDENT');
+        assert.equal(verifiedStudent.body.data?.user.accountStatus, 'ACTIVE');
+        const activatedStudent = await repo.findUserByEmail(studentEmail);
+        assert(activatedStudent?.emailVerifiedAt);
+        assert.equal(activatedStudent?.accountStatus, 'ACTIVE');
+
+        const replayedOtp = await reqJson(
+          baseUrl,
+          '/auth/verify-student-email',
+          {
+            method: 'POST',
+            body: JSON.stringify({ email: studentEmail, otp: capturedOtp }),
+          },
+          '10.10.0.18',
+        );
+        assert.equal(replayedOtp.status, 400);
+      } finally {
+        setEmailTransportFactoryForTest(null);
+        env.emailDeliveryProvider = originalEmailProvider;
+        Object.assign(env.smtp, originalSmtp);
+      }
 
       // Create Teacher directly as Admin (allowed; ADMIN is blocked there)
       const blockedAdminDirect = await reqJson(
