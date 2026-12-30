@@ -383,6 +383,9 @@ export class MongoRepository implements CampusGenieRepository {
       expiresAt: doc.expiresAt.toISOString(),
       verifiedAt: doc.verifiedAt,
       usedAt: doc.usedAt,
+      failedAttempts: doc.failedAttempts ?? 0,
+      resendCount: doc.resendCount ?? 0,
+      lastSentAt: doc.lastSentAt ?? doc.createdAt,
     };
   }
 
