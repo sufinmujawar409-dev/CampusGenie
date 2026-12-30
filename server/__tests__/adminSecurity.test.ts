@@ -88,6 +88,36 @@ async function runTests() {
   let teacherToken = '';
 
   try {
+    await test('Student email OTP attempt tracking locks after five incorrect attempts', async () => {
+      const createdAt = new Date().toISOString();
+      const tokenHash = crypto.randomBytes(32).toString('hex');
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email: 'otp.test@example.com',
+        userId: 'otp-test-user', invitedBy: null, createdAt,
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0, resendCount: 0, lastSentAt: createdAt,
+      });
+      const latest = await repo.findLatestStudentEmailOtp('otp.test@example.com');
+      assert.equal(latest?.tokenHash, tokenHash);
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        assert.equal(await repo.incrementStudentEmailOtpAttempts(tokenHash, 5), attempt);
+      }
+      assert.equal(await repo.incrementStudentEmailOtpAttempts(tokenHash, 5), null);
+      assert.equal((await repo.findLatestStudentEmailOtp('otp.test@example.com'))?.failedAttempts, 5);
+    });
+
+    await test('Expired student email OTP cannot accumulate attempts', async () => {
+      const tokenHash = crypto.randomBytes(32).toString('hex');
+      await repo.saveAdminSetupToken({
+        tokenHash, purpose: 'STUDENT_EMAIL_VERIFY', email: 'otp.expired@example.com',
+        userId: 'otp-expired-user', invitedBy: null,
+        createdAt: new Date(Date.now() - 20 * 60 * 1000).toISOString(),
+        expiresAt: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+        verifiedAt: null, usedAt: null, failedAttempts: 0,
+      });
+      assert.equal(await repo.incrementStudentEmailOtpAttempts(tokenHash, 5), null);
+    });
+
     await test('1. CSPRNG 10-digit passcode format, leading-zero support, and uniqueness', async () => {
       const sample = new Set<string>();
       let sawLeadingZero = false;
