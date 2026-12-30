@@ -367,7 +367,7 @@ export function AdminDashboard({
         text:
           err instanceof ApiError
             ? err.message
-            : 'Document review failed. Ensure ClamAV scan and object storage gates pass.',
+            : 'Document review failed. Please check the document status and object storage availability.',
       });
     }
   };
@@ -583,7 +583,7 @@ export function AdminDashboard({
             {pendingDocsCount}
           </p>
           <p className="mt-1 text-xs text-[var(--muted)]">
-            Awaiting security verification &amp; sign-off
+            Awaiting Admin review and approval
           </p>
         </div>
 
