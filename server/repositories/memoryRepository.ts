@@ -279,6 +279,17 @@ export class MemoryRepository implements CampusGenieRepository {
     return records[0] ? { ...records[0] } : null;
   }
 
+  async claimStudentEmailOtpResend(hash: string, now: string, cooldownMs: number, maxResends: number): Promise<boolean> {
+    const rec = this.adminSetupTokens.get(hash);
+    if (!rec || rec.purpose !== 'STUDENT_EMAIL_VERIFY' || rec.usedAt !== null) return false;
+    const lastSentAt = new Date(rec.lastSentAt ?? rec.createdAt).getTime();
+    const nowMs = new Date(now).getTime();
+    if (!Number.isFinite(lastSentAt) || !Number.isFinite(nowMs) ||
+        nowMs - lastSentAt < cooldownMs || (rec.resendCount ?? 0) >= maxResends) return false;
+    this.adminSetupTokens.set(hash, { ...rec, usedAt: now, lastSentAt: now });
+    return true;
+  }
+
   async incrementStudentEmailOtpAttempts(hash: string, maxAttempts: number): Promise<number | null> {
     const rec = this.adminSetupTokens.get(hash);
     if (!rec || rec.purpose !== 'STUDENT_EMAIL_VERIFY' || rec.usedAt !== null || new Date(rec.expiresAt).getTime() <= Date.now()) return null;
