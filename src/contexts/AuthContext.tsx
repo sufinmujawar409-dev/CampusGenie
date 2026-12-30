@@ -32,7 +32,7 @@ export interface AuthContextValue {
     expectedRole?: 'STUDENT' | 'TEACHER' | 'ADMIN',
   ) => Promise<PublicUser>;
   acceptSession: (token: string) => Promise<PublicUser>;
-  register: (name: string, email: string, password: string, collegeStudentId: string, courseCode: 'BCA' | 'BBA' | 'BCOM') => Promise<{ verificationRequired: boolean; emailHint: string | null }>;
+  register: (email: string, password: string, collegeStudentId: string) => Promise<{ verificationRequired: boolean; emailHint: string | null }>;
   verifyStudentEmail: (email: string, otp: string) => Promise<PublicUser>;
   logout: () => Promise<void>;
   refresh: () => Promise<PublicUser | null>;
@@ -436,10 +436,10 @@ export function AuthProvider({ children, client = apiClient }: AuthProviderProps
   );
 
   const register = useCallback(
-    async (name: string, email: string, password: string, collegeStudentId: string, courseCode: 'BCA' | 'BBA' | 'BCOM'): Promise<{ verificationRequired: boolean; emailHint: string | null }> => {
+    async (email: string, password: string, collegeStudentId: string): Promise<{ verificationRequired: boolean; emailHint: string | null }> => {
       const result = await client.post<{ verificationRequired: boolean; emailHint: string | null }>(
         '/auth/register',
-        { name: name.trim(), email: email.trim(), password, collegeStudentId: collegeStudentId.trim(), courseCode },
+        { email: email.trim(), password, collegeStudentId: collegeStudentId.trim() },
         { skipAuth: true },
       );
       return result;
