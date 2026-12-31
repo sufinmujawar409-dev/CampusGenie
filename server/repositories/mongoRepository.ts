@@ -1901,6 +1901,7 @@ export class MongoRepository implements CampusGenieRepository {
           collegeId: COLLEGE_ID,
           courseId: safePatch.courseId ?? existing.courseId,
           semesterId: safePatch.semesterId ?? existing.semesterId,
+          syllabusVersionId: safePatch.syllabusVersionId ?? existing.syllabusVersionId ?? null,
           codeNormalized: safePatch.codeNormalized,
         });
         if (dupCode) {
