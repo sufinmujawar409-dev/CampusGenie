@@ -80,8 +80,6 @@ export function KnowledgeCenterView({
   // Admin Review State
   const [rejectModalDocId, setRejectModalDocId] = useState<string | null>(null);
   const [rejectionReason, setRejectionReason] = useState('');
-  // Admin-only, browser-session demo state. Never sent to the API or RAG.
-  const [demoReviews, setDemoReviews] = useState<Record<string, { scanned: boolean; approved: boolean }>>({});
 
   const isAdmin = role === 'ADMIN';
   const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
@@ -153,32 +151,14 @@ export function KnowledgeCenterView({
       setPdfFeedback({
         ok: true,
         text: genuinelyClean
-          ? `PDF uploaded, scanned CLEAN by ClamAV, and queued for Admin review (${formatFileSize(file.size)}).`
-          : `PDF uploaded to private quarantine. A real ClamAV scan is not available, so real approval is blocked. Admin may use the separate demonstration workflow (${formatFileSize(file.size)}).`,
+          ? `PDF uploaded and passed the configured security scan; it is waiting for Admin approval (${formatFileSize(file.size)}).`
+          : `PDF uploaded to private quarantine, but no real clean scan was recorded. Admin approval and student publication remain blocked until the configured security scan succeeds (${formatFileSize(file.size)}).`,
       });
-      onNotify(genuinelyClean ? 'Official PDF uploaded and scanned.' : 'PDF uploaded; real security scan is unavailable.');
+      onNotify(genuinelyClean ? 'PDF uploaded and queued for Admin review.' : 'PDF uploaded; real security scan is unavailable, so publication is blocked.');
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'PDF upload failed.';
       setPdfFeedback({ ok: false, text: msg });
     }
-  };
-
-  const handleDemoScan = (docId: string) => {
-    if (!isAdmin) return;
-    setDemoReviews((prev) => ({
-      ...prev,
-      [docId]: { scanned: true, approved: false },
-    }));
-    onNotify('Simulated scan completed for demonstration only. No real malware scan was performed.');
-  };
-
-  const handleDemoApprove = (docId: string) => {
-    if (!isAdmin || !demoReviews[docId]?.scanned) return;
-    setDemoReviews((prev) => ({
-      ...prev,
-      [docId]: { scanned: true, approved: true },
-    }));
-    onNotify('Demo approval recorded in this browser session only. The document was not saved, approved in the database, or added to RAG.');
   };
 
   const handleAdminApprove = async (docId: string) => {
@@ -955,48 +935,21 @@ export function KnowledgeCenterView({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          {doc.sourceType === 'PDF' && !currentVer?.scanStatus?.includes('CLEAN') ? (
-                            <div className="flex flex-col items-end gap-2">
-                              {!demoReviews[doc.id]?.scanned ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDemoScan(doc.id)}
-                                  className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--accent)] text-white hover:opacity-90"
-                                >
-                                  <ShieldCheck className="h-3.5 w-3.5" />
-                                  <span>Scan Document</span>
-                                </button>
-                              ) : (
-                                <>
-                                  <span className="text-[11px] font-semibold text-[var(--amber)]">
-                                    SIMULATED RESULT · NOT A REAL SECURITY SCAN
-                                  </span>
-                                  <span className="text-[11px] text-[var(--muted)]">
-                                    {demoReviews[doc.id].approved ? 'Demo approval recorded (session only)' : 'Simulated result: CLEAN'}
-                                  </span>
-                                  {!demoReviews[doc.id].approved && (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleDemoApprove(doc.id)}
-                                      className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--teal)] text-white hover:opacity-90"
-                                    >
-                                      <CheckCircle2 className="h-3.5 w-3.5" />
-                                      <span>Demo Approve</span>
-                                    </button>
-                                  )}
-                                </>
-                              )}
-                            </div>
-                          ) : (
+                          <div className="flex flex-col items-end gap-2">
+                            {doc.sourceType === 'PDF' && currentVer?.scanStatus !== 'CLEAN' && (
+                              <p className="max-w-[250px] text-right text-[11px] leading-relaxed text-[var(--amber)]">
+                                Real security scan is not CLEAN yet. The server will block publication until a genuine clean scan succeeds.
+                              </p>
+                            )}
                             <button
                               type="button"
                               onClick={() => void handleAdminApprove(doc.id)}
                               className="cg-btn cg-btn-solid h-9 px-4 text-xs font-semibold bg-[var(--teal)] text-white hover:opacity-90"
                             >
                               <CheckCircle2 className="h-3.5 w-3.5" />
-                              <span>Approve</span>
+                              <span>Approve &amp; Publish</span>
                             </button>
-                          )}
+                          </div>
                           <button
                             type="button"
                             onClick={() => setRejectModalDocId(doc.id)}
