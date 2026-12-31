@@ -495,8 +495,9 @@ documentsRouter.post(
       }
 
       let indexing: { state: string; chunkCount: number; pageCount: number; error: string | null } | null = null;
-      if (req.user!.role === 'ADMIN' && parsedMeta.documentType !== 'Syllabus') {
-        // Admin uploads bypass the approval queue. The PDF was structurally validated
+      if (req.user!.role === 'ADMIN' && parsedMeta.documentType !== 'Syllabus' && parsedMeta.documentType !== 'Subject Material') {
+        // Subject materials always require a separate explicit Admin approval before indexing.
+        // Other Admin uploads bypass the approval queue after structural PDF validation.
         // before storage; this workflow does not claim to perform a malware scan.
         const approvalLock = crypto.randomUUID();
         const claimed = await repo.claimDocumentApproval(docId, versionId, approvalLock, new Date().toISOString());
