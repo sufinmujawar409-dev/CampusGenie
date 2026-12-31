@@ -58,15 +58,14 @@ chatRouter.post(
       const limits = await repo.getUsageLimits();
       const period = todayPeriod(limits.resetTimezone);
 
-      // Verify conversation ownership BEFORE touching quota or AI.
+      // Resolve the requested conversation within the authenticated user's account.
+      // A stale/deleted conversation ID must not block a new message: if it cannot
+      // be found for this user, start a fresh conversation below. This never attaches
+      // messages to another user's conversation and does not reveal whether a foreign
+      // conversation ID exists.
       let conversation = parsed.conversationId
         ? await repo.findConversationByIdForUser(parsed.conversationId, userId)
         : null;
-
-      if (parsed.conversationId && !conversation) {
-        sendError(res, 404, 'NOT_FOUND', 'Conversation not found.');
-        return;
-      }
 
       // Atomic daily quota reservation protects against concurrent quota bypass.
       const quota = await repo.tryConsumeUsage(userId, 'chat', period, limits.chatDailyLimit);
