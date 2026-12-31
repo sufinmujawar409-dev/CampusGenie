@@ -237,6 +237,38 @@ documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) 
   }
 });
 
+// Approved PDFs attached to an Academic Hub subject.
+documentsRouter.get('/subjects/:subjectId/materials', async (req: AuthenticatedRequest, res: Response, next) => {
+  try {
+    const repo = getRepository();
+    const subject = await repo.findAcademicSubjectById(req.params.subjectId);
+    if (!subject) { sendError(res, 404, 'NOT_FOUND', 'Subject not found.'); return; }
+    if (req.user!.role !== 'ADMIN') {
+      const [course, semester] = await Promise.all([
+        repo.findAcademicCourseById(subject.courseId),
+        repo.findAcademicSemesterById(subject.semesterId),
+      ]);
+      const allowed = req.user!.role === 'STUDENT'
+        ? subject.courseId === req.user!.registeredCourseId
+        : (req.user!.assignedCourseIds ?? []).includes(subject.courseId);
+      if (!course || !semester || !allowed || course.status !== 'ACTIVE' ||
+          (req.user!.role === 'STUDENT' && (semester.publicationStatus !== 'APPROVED' ||
+            subject.publicationStatus !== 'APPROVED' ||
+            (subject.syllabusVersionId ?? null) !== (semester.currentSyllabusVersionId ?? null)))) {
+        sendError(res, 404, 'NOT_FOUND', 'Subject not found.');
+        return;
+      }
+    }
+    const documents = (await repo.listDocuments()).filter((doc) =>
+      doc.collegeId === COLLEGE_ID && doc.documentType === 'Subject Material' &&
+      doc.subjectId === subject.id && doc.courseId === subject.courseId &&
+      doc.semesterId === subject.semesterId &&
+      (req.user!.role === 'ADMIN' || doc.approvalStatus === 'APPROVED')
+    );
+    sendSuccess(res, { documents: documents.map(toPublicDocument) }, 'Subject learning materials retrieved');
+  } catch (err) { next(err); }
+});
+
 // Stage 7D: Secure raw application/pdf binary upload workflow (TEACHER and ADMIN)
 documentsRouter.post(
   '/upload',
