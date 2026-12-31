@@ -978,7 +978,7 @@ export class MongoRepository implements CampusGenieRepository {
         $and: [
           {
             $or: [
-              { processingState: 'PENDING_APPROVAL' },
+              { processingState: { $in: ['PENDING_APPROVAL', 'PENDING_SCAN'] } },
               { processingState: { $exists: false } },
               { processingState: null as unknown as DocumentProcessingState },
             ],
