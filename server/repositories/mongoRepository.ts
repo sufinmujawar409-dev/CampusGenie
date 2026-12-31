@@ -1859,6 +1859,7 @@ export class MongoRepository implements CampusGenieRepository {
         collegeId: COLLEGE_ID,
         courseId: subject.courseId,
         semesterId: subject.semesterId,
+        syllabusVersionId: subject.syllabusVersionId ?? null,
         codeNormalized: subject.codeNormalized,
         publicationStatus: { $ne: 'ARCHIVED' },
       });
