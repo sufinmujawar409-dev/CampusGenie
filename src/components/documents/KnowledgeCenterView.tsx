@@ -241,6 +241,37 @@ export function KnowledgeCenterView({
     }
   };
 
+  const publishSyllabusSemester = async () => {
+    if (!syllabusReview) return;
+    const semester = syllabusReview.version.semester;
+    if (!semester.academicYear?.trim() || !semester.syllabusScheme?.trim() || semester.subjects.length === 0) {
+      onNotify('This draft needs an academic year, syllabus scheme, and at least one subject before publishing.');
+      return;
+    }
+    setSyllabusReviewBusy(true);
+    try {
+      const result = await apiClient.post<{
+        subjectCount: number;
+        indexingWarning: string | null;
+      }>(
+        `/documents/syllabus-versions/${encodeURIComponent(syllabusReview.version.id)}/publish`,
+        {},
+      );
+      onNotify(result.indexingWarning
+        ? `Semester published with ${result.subjectCount} subjects, but RAG indexing needs attention.`
+        : `Semester published successfully with ${result.subjectCount} subjects.`);
+      setSyllabusReview(null);
+      const history = await apiClient.get<{ versions: typeof syllabusHistory }>(
+        `/documents/syllabus-versions?courseId=${encodeURIComponent(syllabusCourseId)}`,
+      );
+      setSyllabusHistory(history.versions ?? []);
+    } catch (error) {
+      onNotify(error instanceof ApiError ? error.message : 'Semester publication failed. The previous published syllabus should remain available.');
+    } finally {
+      setSyllabusReviewBusy(false);
+    }
+  };
+
   const requestSyllabusCorrection = async () => {
     if (!syllabusReview || !syllabusCorrectionReason.trim()) return;
     setSyllabusReviewBusy(true);
@@ -1215,11 +1246,20 @@ export function KnowledgeCenterView({
               <div className="mt-4 border-t border-[var(--line)] pt-4">
                 <label className="block text-xs font-semibold text-[var(--ink)]">Request correction</label>
                 <textarea value={syllabusCorrectionReason} onChange={(event) => setSyllabusCorrectionReason(event.target.value)} rows={2} maxLength={1000} placeholder="Explain what the Admin needs to correct before publication…" className="mt-2 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3 text-xs text-[var(--ink)]" />
-                <div className="mt-2 flex justify-end">
+                <div className="mt-2 flex flex-wrap justify-end gap-2">
                   <button type="button" onClick={() => void requestSyllabusCorrection()} disabled={syllabusReviewBusy || !syllabusCorrectionReason.trim()} className="cg-btn cg-btn-outline px-4 py-2 text-xs font-semibold disabled:opacity-50">
-                    {syllabusReviewBusy ? 'Saving…' : 'Mark Needs Correction'}
+                    Mark Needs Correction
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void publishSyllabusSemester()}
+                    disabled={syllabusReviewBusy || !syllabusReview.version.semester.academicYear?.trim() || !syllabusReview.version.semester.syllabusScheme?.trim() || syllabusReview.version.semester.subjects.length === 0}
+                    className="cg-btn cg-btn-solid px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                  >
+                    {syllabusReviewBusy ? 'Working…' : 'Publish this semester'}
                   </button>
                 </div>
+                <p className="mt-2 text-[10px] text-[var(--muted)]">Publishing replaces only this semester. Other semesters and archived syllabus versions are kept separately.</p>
               </div>
             </section>
           )}
