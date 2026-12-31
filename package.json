@@ -14,7 +14,8 @@
     "test:admin-rbac": "tsx server/__tests__/adminRbac.test.ts",
     "test:syllabus-schema": "tsx server/__tests__/syllabusSchema.test.ts",
     "test:syllabus-versions": "tsx server/__tests__/syllabusVersionRepository.test.ts",
-    "test:syllabus-subject-archive": "tsx server/__tests__/syllabusSubjectArchive.test.ts"
+    "test:syllabus-subject-archive": "tsx server/__tests__/syllabusSubjectArchive.test.ts",
+    "test:syllabus-rag-visibility": "tsx server/__tests__/syllabusRagVisibility.test.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
