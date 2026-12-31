@@ -1042,7 +1042,14 @@ documentsRouter.post(
 
       const now = new Date().toISOString();
       const semesters = await repo.listAcademicSemestersByCourse(course.id);
-      oldSemester = semesters.find((item) => item.semesterNumber === version.semesterNumber && item.publicationStatus === 'APPROVED') ?? null;
+      oldSemester =
+        semesters.find((item) => item.semesterNumber === version.semesterNumber && item.publicationStatus === 'APPROVED') ??
+        semesters.find((item) =>
+          item.semesterNumber === version.semesterNumber &&
+          item.academicYear.trim().toLowerCase() === draft.academicYear!.trim().toLowerCase() &&
+          item.syllabusScheme.trim().toLowerCase() === draft.syllabusScheme!.trim().toLowerCase(),
+        ) ??
+        null;
       if (oldSemester) {
         // Keep the current semester untouched while replacement records are staged.
         semesterId = oldSemester.id;
