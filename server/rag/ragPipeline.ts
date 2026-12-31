@@ -256,9 +256,13 @@ export async function retrieveApprovedPassages(
   if (options?.courseIds && options.courseIds.length === 0) return [];
   const minSimilarity = options?.minSimilarity ?? 0.58;
 
-  let queryEmbedding;
+  const retrievalStartedAt = Date.now();
+  let embeddingMs = 0;
+  let vectorSearchMs = 0;
   try {
-    queryEmbedding = await embeddingService.embedQuery(trimmed);
+    const embeddingStartedAt = Date.now();
+    const queryEmbedding = await embeddingService.embedQuery(trimmed);
+    embeddingMs = Date.now() - embeddingStartedAt;
   } catch (err) {
     console.warn(
       '[CampusGenie RAG] Failed to embed query:',
@@ -268,17 +272,21 @@ export async function retrieveApprovedPassages(
   }
 
   const repo = getRepository();
-  const { results } = await repo.searchApprovedChunksByVector({
+  const vectorSearchStartedAt = Date.now();
+  const { results, engine } = await repo.searchApprovedChunksByVector({
     queryVector: queryEmbedding.vector,
     topK: Math.max(topK * 2, 8),
     minSimilarity,
     documentTypes: options?.documentTypes,
     courseIds: options?.courseIds,
   });
+  vectorSearchMs = Date.now() - vectorSearchStartedAt;
 
   if (results.length === 0) {
+    console.info(`[CampusGenie RAG] retrieval embeddingMs=${embeddingMs} vectorSearchMs=${vectorSearchMs} verificationMs=0 totalMs=${Date.now() - retrievalStartedAt} engine=${engine} candidates=0 verified=0`);
     return [];
   }
+  const verificationStartedAt = Date.now();
 
   // Strictly verify parent document & version approval state before returning any passage.
   const docCache = new Map<string, DocumentEntity | null>();
@@ -375,5 +383,7 @@ export async function retrieveApprovedPassages(
     if (verified.length >= topK) break;
   }
 
+  const verificationMs = Date.now() - verificationStartedAt;
+  console.info(`[CampusGenie RAG] retrieval embeddingMs=${embeddingMs} vectorSearchMs=${vectorSearchMs} verificationMs=${verificationMs} totalMs=${Date.now() - retrievalStartedAt} engine=${engine} candidates=${results.length} verified=${verified.length}`);
   return verified;
 }
