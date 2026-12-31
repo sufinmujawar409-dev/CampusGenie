@@ -296,6 +296,21 @@ export async function retrieveApprovedPassages(
     // Fail closed: missing course metadata is NOT treated as college-wide.
     // Admin must classify legacy documents as BCA, BBA, BCOM, or ALL before students can retrieve them.
     if (options?.courseIds && (!parentDoc.courseId || !options.courseIds.includes(parentDoc.courseId))) continue;
+    if (parentDoc.documentType === 'Subject Material') {
+      // A subject PDF is usable only while its exact subject and semester remain published.
+      // This prevents archived or replaced academic records from remaining in chatbot answers.
+      if (!parentDoc.subjectId || !parentDoc.semesterId || !parentDoc.courseId) continue;
+      const [subject, semester, course] = await Promise.all([
+        repo.findAcademicSubjectById(parentDoc.subjectId),
+        repo.findAcademicSemesterById(parentDoc.semesterId),
+        repo.findAcademicCourseById(parentDoc.courseId),
+      ]);
+      if (!subject || !semester || !course || course.status !== 'ACTIVE' ||
+          subject.courseId !== parentDoc.courseId || subject.semesterId !== parentDoc.semesterId ||
+          semester.courseId !== parentDoc.courseId || semester.publicationStatus !== 'APPROVED' ||
+          subject.publicationStatus !== 'APPROVED' ||
+          (subject.syllabusVersionId ?? null) !== (semester.currentSyllabusVersionId ?? null)) continue;
+    }
     if (parentDoc.processingState === 'BLOCKED' || parentDoc.processingState === 'RETIRED') {
       continue;
     }
