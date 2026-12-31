@@ -213,7 +213,7 @@ export async function generateChatReply(params: {
   const model = resolveGenerationModel(modelConfig.chatModel);
   const retrieved = await retrieveApprovedPassages(params.userContent, {
     topK: env.rag.topK,
-    ...(params.role === 'STUDENT' ? { courseIds: params.courseId ? [params.courseId, 'ALL'] : [] } : {}),
+    ...(params.role === 'STUDENT' ? { courseIds: [...(params.courseId ? [params.courseId] : []), 'ALL'] } : {}),
     ...(params.role === 'TEACHER' ? { courseIds: [...(params.assignedCourseIds ?? []), 'ALL'] } : {}),
   });
   const systemInstruction = buildChatSystemInstruction(params.role, retrieved, params.userContent.trim().length >= 3 ? params.userContent : (params.priorMessages.slice().reverse().find((message) => message.role === 'user')?.content ?? params.userContent));
@@ -329,7 +329,7 @@ export async function streamChatReply(params: {
   const model = resolveGenerationModel(modelConfig.chatModel);
   const retrieved = await retrieveApprovedPassages(params.userContent, {
     topK: env.rag.topK,
-    ...(params.role === 'STUDENT' ? { courseIds: params.courseId ? [params.courseId, 'ALL'] : [] } : {}),
+    ...(params.role === 'STUDENT' ? { courseIds: [...(params.courseId ? [params.courseId] : []), 'ALL'] } : {}),
     ...(params.role === 'TEACHER' ? { courseIds: [...(params.assignedCourseIds ?? []), 'ALL'] } : {}),
   });
   const systemInstruction = buildChatSystemInstruction(params.role, retrieved, params.userContent.trim().length >= 3 ? params.userContent : (params.priorMessages.slice().reverse().find((message) => message.role === 'user')?.content ?? params.userContent));
