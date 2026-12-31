@@ -274,12 +274,18 @@ documentsRouter.get('/subjects/:subjectId/materials', async (req: AuthenticatedR
         return;
       }
     }
-    const documents = (await repo.listDocuments()).filter((doc) =>
-      doc.collegeId === COLLEGE_ID && doc.documentType === 'Subject Material' &&
-      doc.subjectId === subject.id && doc.courseId === subject.courseId &&
-      doc.semesterId === subject.semesterId &&
-      (req.user!.role === 'ADMIN' || doc.approvalStatus === 'APPROVED')
-    );
+    const documents = (await repo.listDocuments()).filter((doc) => {
+      if (doc.collegeId !== COLLEGE_ID || doc.documentType !== 'Subject Material' ||
+          doc.subjectId !== subject.id || doc.courseId !== subject.courseId ||
+          doc.semesterId !== subject.semesterId) return false;
+      if (req.user!.role === 'ADMIN') return true;
+      const currentVersion = doc.versions.find((version) => version.versionId === doc.currentVersionId);
+      return doc.approvalStatus === 'APPROVED' &&
+        doc.processingState !== 'BLOCKED' && doc.processingState !== 'RETIRED' &&
+        currentVersion?.approvalStatus === 'APPROVED' && currentVersion.isCurrentApproved &&
+        currentVersion.processingState !== 'BLOCKED' && currentVersion.processingState !== 'RETIRED' &&
+        currentVersion.processingState !== 'SUPERSEDED';
+    });
     sendSuccess(res, { documents: documents.map(toPublicDocument) }, 'Subject learning materials retrieved');
   } catch (err) { next(err); }
 });
