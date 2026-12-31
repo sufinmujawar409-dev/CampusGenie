@@ -71,7 +71,7 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 - The original PDF is approved and sent through the existing RAG indexing pipeline after the structured semester is published. If indexing fails, the semester remains published and Admin can retry indexing from version history.
 - Archived subject rows remain available as history and are excluded from active subject uniqueness checks. The legacy MongoDB unique index is replaced with a partial unique index that applies only to non-archived subject rows.
 - Generic document approval and generic RAG re-indexing remain blocked for Syllabus PDFs to prevent bypassing the dedicated workflow.
-- Still not implemented: Student-facing structured syllabus detail presentation and a dedicated original-PDF open/download action from Academic Hub; RAG retrieval has the approved source PDF/page chunks, but structured syllabus snapshots are not separately embedded.
+- Student Academic Hub now displays published syllabus objectives, outcomes, hours, unit descriptions/chapters, practicals, assignments, assessment, textbooks, references, and source page numbers when present. It also provides an authenticated download of the original approved PDF. RAG retrieval has approved source PDF/page chunks; structured syllabus snapshots are not separately embedded.
 - Build and tests must be run before treating this implementation as verified. No local build/test execution has been completed in this work session.
 
 ## Acceptance criteria
@@ -92,7 +92,7 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 2. Implement persistence contracts and processing service with tests. (Implemented; tests not yet executed)
 3. Implement Admin Syllabus Management upload and version-history UI. (Implemented)
 4. Implement explicit Admin review, correction, and semester publish workflow. (Implemented; requires test verification)
-5. Implement Student structured syllabus + original PDF display. (Next)
+5. Implement Student structured syllabus + original PDF display. (Implemented; requires test verification)
 6. Integrate current published syllabus snapshots with RAG retrieval and page citations. (PDF page indexing exists; structured snapshot retrieval remains future work)
 7. Run lint, build, security tests, and targeted syllabus tests. (Not yet executed)
 
