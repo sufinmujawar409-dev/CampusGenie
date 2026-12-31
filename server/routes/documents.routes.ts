@@ -1096,7 +1096,7 @@ documentsRouter.post(
 
       oldSubjects.push(...await repo.listAcademicSubjectsBySemester(course.id, semesterId!));
       for (const subject of oldSubjects) {
-        if (subject.publicationStatus === 'APPROVED') {
+        if (subject.publicationStatus !== 'ARCHIVED') {
           await repo.updateAcademicSubject(subject.id, { publicationStatus: 'ARCHIVED', updatedAt: now });
         }
       }
