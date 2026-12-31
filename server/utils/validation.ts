@@ -243,8 +243,11 @@ export const submitDocumentMetaSchema = z
   .object({
     title: z.string().trim().min(2).max(160),
     description: z.string().trim().max(1000).default(''),
-    documentType: z.enum(['Handbook', 'Syllabus', 'Exam Notice', 'Calendar', 'Announcement', 'Other']),
+    documentType: z.enum(['Handbook', 'Syllabus', 'Subject Material', 'Exam Notice', 'Calendar', 'Announcement', 'Other']),
     courseId: z.string().trim().min(2).max(120).optional().default('ALL'),
+    semesterId: z.string().trim().min(2).max(120).optional(),
+    subjectId: z.string().trim().min(2).max(120).optional(),
+    materialType: z.enum(['NOTES', 'PRACTICAL_MANUAL', 'QUESTION_BANK', 'ASSIGNMENT', 'TEXTBOOK_REFERENCE', 'SYLLABUS', 'OTHER']).optional(),
     fileName: z
       .string()
       .trim()
