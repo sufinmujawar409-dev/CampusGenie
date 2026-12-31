@@ -496,7 +496,7 @@ export function StudentDashboard({
                 <p className="py-4 text-xs text-[var(--muted)]">Loading approved events…</p>
               ) : liveEvents.length === 0 ? (
                 <p className="py-4 text-xs leading-relaxed text-[var(--muted)]">
-                  No approved campus events are currently scheduled. CampusGenie displays only
+                  No approved campus events are currently scheduled. Acadify AI displays only
                   official verified events.
                 </p>
               ) : (
