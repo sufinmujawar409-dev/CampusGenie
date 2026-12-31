@@ -304,6 +304,7 @@ export interface AcademicSemester {
   academicYear: string;
   syllabusScheme: string;
   publicationStatus: AcademicPublicationStatus;
+  currentSyllabusVersionId?: string | null;
   verificationStatus: AcademicVerificationStatus;
   sourceInfo: AcademicSourceInfo | null;
   rejectionReason: string | null;
@@ -343,6 +344,7 @@ export interface AcademicSubject {
   textbooks?: string[];
   references?: string[];
   sourcePages?: number[];
+  syllabusVersionId?: string | null;
   syllabusDocumentId: string | null;
   publicationStatus: AcademicPublicationStatus;
   verificationStatus: AcademicVerificationStatus;
