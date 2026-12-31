@@ -974,7 +974,6 @@ export class MongoRepository implements CampusGenieRepository {
         collegeId: COLLEGE_ID,
         documentId,
         approvalStatus: 'PENDING',
-        scanStatus: 'CLEAN',
         isCurrentApproved: false,
         $and: [
           {
@@ -1014,8 +1013,8 @@ export class MongoRepository implements CampusGenieRepository {
       reviewedBy: string;
       reviewedAt: string;
       promotedStorageKey: string;
-      secondScannedAt: string;
-      scanEngine: string;
+      secondScannedAt: string | null;
+      scanEngine: string | null;
     },
   ): Promise<DocumentEntity | null> {
     const targetUpdated = await this.col<DocumentVersionDoc>('documentVersions').findOneAndUpdate(
