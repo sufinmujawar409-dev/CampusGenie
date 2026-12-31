@@ -78,7 +78,7 @@ export function KnowledgeCenterView({
   }>>([]);
   const [syllabusHistoryLoading, setSyllabusHistoryLoading] = useState(false);
   const [syllabusReview, setSyllabusReview] = useState<{
-    version: { id: string; status: string; sourceLanguage: string; semester: {
+    version: { id: string; status: string; correctionReason?: string | null; sourceLanguage: string; semester: {
       semesterNumber: number; semesterName: string | null; academicYear: string | null;
       syllabusScheme: string | null; sourcePages: number[];
       subjects: Array<{ name: string; code: string | null; category: string | null; credits: number | null;
@@ -1277,6 +1277,11 @@ export function KnowledgeCenterView({
                 </div>
                 <button type="button" onClick={() => setSyllabusReview(null)} className="cg-btn cg-btn-outline px-3 py-1.5 text-xs">Close</button>
               </div>
+              {syllabusReview.version.correctionReason && (
+                <div className="mt-3 rounded-lg border border-[var(--amber)]/30 bg-[var(--amber-soft)] p-3 text-[11px] text-[var(--ink-secondary)]">
+                  <strong>Correction requested:</strong> {syllabusReview.version.correctionReason}
+                </div>
+              )}
               <div className="mt-4 space-y-3">
                 {syllabusReview.version.semester.subjects.map((subject, index) => (
                   <article key={`${subject.code ?? subject.name}-${index}`} className="rounded-lg border border-[var(--line)] p-3">
