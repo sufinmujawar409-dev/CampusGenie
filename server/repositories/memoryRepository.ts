@@ -694,7 +694,7 @@ export class MemoryRepository implements CampusGenieRepository {
     if (
       ver.approvalStatus !== 'PENDING' ||
       ver.isCurrentApproved ||
-      (ver.processingState && ver.processingState !== 'PENDING_APPROVAL')
+      (ver.processingState && !['PENDING_APPROVAL', 'PENDING_SCAN'].includes(ver.processingState))
     ) {
       return null;
     }
