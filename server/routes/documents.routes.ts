@@ -10,7 +10,7 @@ import { getRepository } from '../repositories';
 import { DuplicateResourceError } from '../repositories/interfaces';
 import { validatePdfBuffer } from '../security/pdfValidator';
 import { getObjectStorage } from '../storage';
-import { COLLEGE_ID, SyllabusVersionEntity } from '../types/domain';
+import { AcademicSemesterEntity, AcademicSubjectEntity, COLLEGE_ID, SyllabusVersionEntity, SubjectClassification } from '../types/domain';
 import { AppError, MISSING_DOC_MESSAGE, sendError, sendSuccess } from '../utils/apiResponse';
 import { recordAudit } from '../utils/helpers';
 import { toPublicDocument } from '../utils/security';
@@ -989,6 +989,303 @@ documentsRouter.post(
       });
       sendSuccess(res, { version: updated, correctionReason: reason }, 'Syllabus draft marked as needing correction. It remains unpublished.');
     } catch (err) {
+      next(err);
+    }
+  },
+);
+
+documentsRouter.post(
+  '/syllabus-versions/:versionId/publish',
+  sensitiveActionLimiter,
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    const repo = getRepository();
+    let oldSemester: AcademicSemesterEntity | null = null;
+    let createdSemesterId: string | null = null;
+    const oldSubjects: AcademicSubjectEntity[] = [];
+    const newSubjectIds: string[] = [];
+    let semesterId: string | null = null;
+    let sourceDocumentId: string | null = null;
+    let sourceVersionId: string | null = null;
+    let committed = false;
+    try {
+      const version = (await repo.listSyllabusVersions()).find((item) => item.id === req.params.versionId);
+      if (!version || version.collegeId !== COLLEGE_ID) {
+        sendError(res, 404, 'NOT_FOUND', 'Syllabus version not found.');
+        return;
+      }
+      if (version.status !== 'PENDING_REVIEW') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'Only a reviewed pending syllabus draft can be published.');
+        return;
+      }
+      const draft = version.semester;
+      if (!draft.subjects.length || !draft.academicYear?.trim() || !draft.syllabusScheme?.trim()) {
+        sendError(res, 422, 'VALIDATION_ERROR', 'This semester is incomplete. Academic year, syllabus scheme, and at least one subject are required before publishing.');
+        return;
+      }
+      const course = await repo.findAcademicCourseById(version.courseId);
+      const document = await repo.findDocumentById(version.documentId);
+      if (!course || course.collegeId !== COLLEGE_ID || !document || document.collegeId !== COLLEGE_ID ||
+          document.documentType !== 'Syllabus' || document.courseId !== course.id) {
+        sendError(res, 409, 'VALIDATION_ERROR', 'The course or source syllabus PDF is no longer valid.');
+        return;
+      }
+      const sourceVersion = document.versions.find((item) => item.versionId === version.documentVersionId);
+      if (!sourceVersion || sourceVersion.mimeType !== 'application/pdf' || document.currentVersionId !== version.documentVersionId) {
+        sendError(res, 409, 'VALIDATION_ERROR', 'The source PDF is not the current document version. Upload and review the current PDF before publishing.');
+        return;
+      }
+      sourceDocumentId = document.id;
+      sourceVersionId = sourceVersion.versionId;
+
+      const now = new Date().toISOString();
+      const semesters = await repo.listAcademicSemestersByCourse(course.id);
+      oldSemester = semesters.find((item) => item.semesterNumber === version.semesterNumber && item.publicationStatus === 'APPROVED') ?? null;
+      if (oldSemester) {
+        semesterId = oldSemester.id;
+        const updated = await repo.updateAcademicSemester(oldSemester.id, {
+          name: draft.semesterName?.trim() || oldSemester.name,
+          academicYear: draft.academicYear.trim(),
+          syllabusScheme: draft.syllabusScheme.trim(),
+          publicationStatus: 'PENDING',
+          verificationStatus: 'VERIFIED_OFFICIAL',
+          sourceInfo: {
+            sourceTitle: document.title,
+            officialUrl: null,
+            retrievalDate: now.slice(0, 10),
+            syllabusScheme: draft.syllabusScheme.trim(),
+            academicYear: draft.academicYear.trim(),
+            notes: `Imported from ${sourceVersion.fileName}; syllabus version ${version.versionNumber}.`,
+          },
+          reviewedBy: null,
+          reviewedAt: null,
+          updatedAt: now,
+        });
+        if (!updated) throw new AppError(409, 'VALIDATION_ERROR', 'The current Academic Hub semester could not be prepared for replacement.');
+      } else {
+        const semester: AcademicSemesterEntity = {
+          id: `sem-${crypto.randomUUID()}`,
+          collegeId: COLLEGE_ID,
+          courseId: course.id,
+          semesterNumber: version.semesterNumber,
+          name: draft.semesterName?.trim() || `Semester ${version.semesterNumber}`,
+          academicYear: draft.academicYear.trim(),
+          syllabusScheme: draft.syllabusScheme.trim(),
+          publicationStatus: 'PENDING',
+          verificationStatus: 'VERIFIED_OFFICIAL',
+          sourceInfo: {
+            sourceTitle: document.title,
+            officialUrl: null,
+            retrievalDate: now.slice(0, 10),
+            syllabusScheme: draft.syllabusScheme.trim(),
+            academicYear: draft.academicYear.trim(),
+            notes: `Imported from ${sourceVersion.fileName}; syllabus version ${version.versionNumber}.`,
+          },
+          submittedBy: req.user!.id,
+          reviewedBy: null,
+          reviewedAt: null,
+          rejectionReason: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        await repo.createAcademicSemester(semester);
+        semesterId = semester.id;
+        createdSemesterId = semester.id;
+      }
+
+      oldSubjects.push(...await repo.listAcademicSubjectsBySemester(course.id, semesterId!));
+      for (const subject of oldSubjects) {
+        if (subject.publicationStatus === 'APPROVED') {
+          await repo.updateAcademicSubject(subject.id, { publicationStatus: 'ARCHIVED', updatedAt: now });
+        }
+      }
+
+      for (const subject of draft.subjects) {
+        const code = subject.code?.trim() || null;
+        const classificationText = (subject.category ?? '').toLowerCase();
+        const classification: SubjectClassification =
+          classificationText.includes('practical') && classificationText.includes('theory') ? 'THEORY_AND_PRACTICAL' :
+          classificationText.includes('practical') || subject.practicals.length > 0 ? 'PRACTICAL' :
+          classificationText.includes('project') ? 'PROJECT' :
+          classificationText.includes('internship') ? 'INTERNSHIP' :
+          classificationText.includes('elective') ? 'ELECTIVE' :
+          classificationText.includes('language') ? 'LANGUAGE' : 'THEORY';
+        const entity: AcademicSubjectEntity = {
+          id: `sub-${crypto.randomUUID()}`,
+          collegeId: COLLEGE_ID,
+          courseId: course.id,
+          semesterId: semesterId!,
+          name: subject.name,
+          nameNormalized: subject.name.trim().toLocaleLowerCase(),
+          code,
+          codeNormalized: code ? code.toLocaleUpperCase() : null,
+          description: '',
+          credits: subject.credits,
+          classification,
+          units: subject.units.map((unit) => ({
+            unitNumber: unit.unitNumber,
+            title: unit.title,
+            chapters: unit.chapters,
+            hours: unit.hours,
+          })),
+          category: subject.category,
+          lectureHours: subject.lectureHours,
+          practicalHours: subject.practicalHours,
+          tutorialHours: subject.tutorialHours,
+          objectives: subject.objectives,
+          outcomes: subject.outcomes,
+          practicals: subject.practicals,
+          assignments: subject.assignments,
+          assessment: subject.assessment,
+          textbooks: subject.textbooks,
+          references: subject.references,
+          sourcePages: subject.sourcePages,
+          syllabusDocumentId: document.id,
+          publicationStatus: 'PENDING',
+          verificationStatus: 'VERIFIED_OFFICIAL',
+          sourceInfo: {
+            sourceTitle: document.title,
+            officialUrl: null,
+            retrievalDate: now.slice(0, 10),
+            syllabusScheme: draft.syllabusScheme.trim(),
+            academicYear: draft.academicYear.trim(),
+            notes: `Source PDF pages: ${subject.sourcePages.join(', ') || 'not identified'}.`,
+          },
+          submittedBy: version.createdBy,
+          reviewedBy: null,
+          reviewedAt: null,
+          rejectionReason: null,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const saved = await repo.createAcademicSubject(entity);
+        newSubjectIds.push(saved.id);
+      }
+
+      // Promote the original PDF only after the semester's structured records are staged.
+      if (document.approvalStatus !== 'APPROVED') {
+        const lock = crypto.randomUUID();
+        const claimed = await repo.claimDocumentApproval(document.id, sourceVersion.versionId, lock, now);
+        if (!claimed) throw new AppError(409, 'VALIDATION_ERROR', 'The source PDF is already being approved. Refresh and retry.');
+        try {
+          const storage = getObjectStorage();
+          const promoted = await storage.promoteToApproved({
+            quarantineKey: sourceVersion.storageKey,
+            collegeId: COLLEGE_ID,
+            documentId: document.id,
+            versionId: sourceVersion.versionId,
+          });
+          const finalized = await repo.finalizeDocumentApproval(document.id, sourceVersion.versionId, lock, {
+            reviewedBy: req.user!.id,
+            reviewedAt: now,
+            promotedStorageKey: promoted.storageKey,
+            secondScannedAt: null,
+            scanEngine: 'NOT_PERFORMED',
+          });
+          if (!finalized) throw new AppError(409, 'VALIDATION_ERROR', 'The PDF was promoted but its approval record could not be finalized.');
+        } catch (approvalError) {
+          await repo.releaseDocumentApprovalClaim(document.id, sourceVersion.versionId, lock).catch(() => undefined);
+          throw approvalError;
+        }
+      }
+
+      // Index the approved original PDF so future RAG answers can cite its real PDF pages.
+      let indexingWarning: string | null = null;
+      try {
+        await processApprovedDocument(document.id, sourceVersion.versionId);
+      } catch (indexError) {
+        indexingWarning = indexError instanceof Error ? indexError.message : String(indexError);
+      }
+
+      for (const id of newSubjectIds) {
+        const updated = await repo.updateAcademicSubject(id, {
+          publicationStatus: 'APPROVED',
+          reviewedBy: req.user!.id,
+          reviewedAt: now,
+          updatedAt: now,
+        });
+        if (!updated) throw new AppError(503, 'SERVER_ERROR', 'A staged subject could not be activated.');
+      }
+      const publishedSemester = await repo.updateAcademicSemester(semesterId!, {
+        publicationStatus: 'APPROVED',
+        reviewedBy: req.user!.id,
+        reviewedAt: now,
+        updatedAt: now,
+      });
+      if (!publishedSemester) throw new AppError(503, 'SERVER_ERROR', 'The semester could not be activated.');
+
+      const priorPublished = (await repo.listSyllabusVersions({
+        courseId: version.courseId,
+        semesterNumber: version.semesterNumber,
+      })).filter((item) => item.status === 'PUBLISHED' && item.id !== version.id);
+      for (const prior of priorPublished) {
+        await repo.updateSyllabusVersion(prior.id, { status: 'ARCHIVED', archivedAt: now });
+      }
+      const publishedVersion = await repo.updateSyllabusVersion(version.id, {
+        status: 'PUBLISHED',
+        publishedBy: req.user!.id,
+        publishedAt: now,
+        archivedAt: null,
+      });
+      if (!publishedVersion) throw new AppError(503, 'SERVER_ERROR', 'The syllabus version status could not be finalized.');
+
+      // Retire the replaced subject rows only after all new records are active.
+      for (const subject of oldSubjects) {
+        if (subject.publicationStatus === 'APPROVED') {
+          await repo.updateAcademicSubject(subject.id, { publicationStatus: 'ARCHIVED', updatedAt: now });
+        }
+      }
+      committed = true;
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'SYLLABUS_SEMESTER_PUBLISHED',
+        targetType: 'ACADEMIC',
+        targetId: version.id,
+        summary: `Published ${course.code} semester ${version.semesterNumber}, syllabus version ${version.versionNumber}.`,
+        requestId: req.requestId,
+      });
+      sendSuccess(res, {
+        version: publishedVersion,
+        semester: publishedSemester,
+        subjectCount: newSubjectIds.length,
+        sourceDocumentId,
+        sourceVersionId,
+        indexingWarning,
+      }, indexingWarning
+        ? 'Semester published and original PDF approved. RAG indexing needs attention; page citations may not be available until indexing succeeds.'
+        : 'Semester published, original PDF approved, and RAG indexing completed.');
+    } catch (err) {
+      if (!committed) {
+        const rollbackAt = new Date().toISOString();
+        for (const id of newSubjectIds) {
+          await repo.updateAcademicSubject(id, { publicationStatus: 'PENDING', updatedAt: rollbackAt }).catch(() => undefined);
+        }
+        for (const subject of oldSubjects) {
+          await repo.updateAcademicSubject(subject.id, {
+            publicationStatus: subject.publicationStatus,
+            reviewedBy: subject.reviewedBy,
+            reviewedAt: subject.reviewedAt,
+            updatedAt: rollbackAt,
+          }).catch(() => undefined);
+        }
+        if (oldSemester && semesterId) {
+          await repo.updateAcademicSemester(semesterId, {
+            name: oldSemester.name,
+            academicYear: oldSemester.academicYear,
+            syllabusScheme: oldSemester.syllabusScheme,
+            publicationStatus: oldSemester.publicationStatus,
+            verificationStatus: oldSemester.verificationStatus,
+            sourceInfo: oldSemester.sourceInfo,
+            reviewedBy: oldSemester.reviewedBy,
+            reviewedAt: oldSemester.reviewedAt,
+            updatedAt: rollbackAt,
+          }).catch(() => undefined);
+        }
+        if (createdSemesterId) {
+          await repo.updateAcademicSemester(createdSemesterId, { publicationStatus: 'PENDING', updatedAt: rollbackAt }).catch(() => undefined);
+        }
+      }
       next(err);
     }
   },
