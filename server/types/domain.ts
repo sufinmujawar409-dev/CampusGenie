@@ -545,6 +545,19 @@ export interface AcademicSubjectEntity {
   credits: number | null; // never invented
   classification: SubjectClassification;
   units: SubjectUnitEntity[];
+  // Full official syllabus details retained from the source PDF when present.
+  category?: string | null;
+  lectureHours?: number | null;
+  practicalHours?: number | null;
+  tutorialHours?: number | null;
+  objectives?: string[];
+  outcomes?: string[];
+  practicals?: string[];
+  assignments?: string[];
+  assessment?: string[];
+  textbooks?: string[];
+  references?: string[];
+  sourcePages?: number[];
   syllabusDocumentId: string | null; // optional ref to official DocumentEntity
   publicationStatus: AcademicPublicationStatus;
   verificationStatus: AcademicVerificationStatus;
