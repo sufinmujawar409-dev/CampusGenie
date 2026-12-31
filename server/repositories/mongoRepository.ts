@@ -1759,7 +1759,7 @@ export class MongoRepository implements CampusGenieRepository {
   // Academic Hub — Semesters
   async listAcademicSemestersByCourse(
     courseId: string,
-    filters?: { publicationStatus?: AcademicPublicationStatus; syllabusVersionId?: string | null },
+    filters?: { publicationStatus?: AcademicPublicationStatus },
   ): Promise<AcademicSemesterEntity[]> {
     const query: Record<string, unknown> = { collegeId: COLLEGE_ID, courseId };
     if (filters?.publicationStatus) query.publicationStatus = filters.publicationStatus;
@@ -1828,7 +1828,7 @@ export class MongoRepository implements CampusGenieRepository {
   async listAcademicSubjectsBySemester(
     courseId: string,
     semesterId: string,
-    filters?: { publicationStatus?: AcademicPublicationStatus },
+    filters?: { publicationStatus?: AcademicPublicationStatus; syllabusVersionId?: string | null },
   ): Promise<AcademicSubjectEntity[]> {
     const query: Record<string, unknown> = { collegeId: COLLEGE_ID, courseId, semesterId };
     if (filters?.publicationStatus) query.publicationStatus = filters.publicationStatus;
