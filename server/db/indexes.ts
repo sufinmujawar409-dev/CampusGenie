@@ -307,9 +307,15 @@ export async function ensureIndexes(db: Db): Promise<IndexSummary[]> {
   // Replace the legacy all-rows unique subject index. Archived syllabus rows are
   // retained for history and must not block a new published syllabus version.
   const academicSubjectCollection = db.collection('academicSubjects');
-  const existingSubjectIndexes = await academicSubjectCollection.indexes();
-  if (existingSubjectIndexes.some((index) => index.name === 'uniq_academic_subjects_course_sem_name')) {
-    await academicSubjectCollection.dropIndex('uniq_academic_subjects_course_sem_name');
+  const subjectCollectionExists = await db.listCollections(
+    { name: 'academicSubjects' },
+    { nameOnly: true },
+  ).hasNext();
+  if (subjectCollectionExists) {
+    const existingSubjectIndexes = await academicSubjectCollection.indexes();
+    if (existingSubjectIndexes.some((index) => index.name === 'uniq_academic_subjects_course_sem_name')) {
+      await academicSubjectCollection.dropIndex('uniq_academic_subjects_course_sem_name');
+    }
   }
 
   const summaries: IndexSummary[] = [];
