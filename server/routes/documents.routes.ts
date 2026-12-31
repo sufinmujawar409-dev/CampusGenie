@@ -1240,7 +1240,7 @@ documentsRouter.post(
             versionId: prior.documentVersionId,
             state: 'RETIRED',
             updatedAt: now,
-          });
+          }).catch(() => undefined);
         }
       }
 
