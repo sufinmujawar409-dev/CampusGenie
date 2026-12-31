@@ -147,14 +147,11 @@ export function KnowledgeCenterView({
       if (res?.document) {
         onAddDocument(res.document);
       }
-      const genuinelyClean = res?.uploadSummary?.scanStatus === 'CLEAN';
       setPdfFeedback({
         ok: true,
-        text: genuinelyClean
-          ? `PDF uploaded and passed the configured security scan; it is waiting for Admin approval (${formatFileSize(file.size)}).`
-          : `PDF uploaded to private quarantine, but no real clean scan was recorded. Admin approval and student publication remain blocked until the configured security scan succeeds (${formatFileSize(file.size)}).`,
+        text: `PDF uploaded without malware scanning and queued for Admin review (${formatFileSize(file.size)}). After Admin approval, it will be indexed for student search.`,
       });
-      onNotify(genuinelyClean ? 'PDF uploaded and queued for Admin review.' : 'PDF uploaded; real security scan is unavailable, so publication is blocked.');
+      onNotify('PDF uploaded and queued for Admin review.');
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'PDF upload failed.';
       setPdfFeedback({ ok: false, text: msg });
@@ -560,7 +557,7 @@ export function KnowledgeCenterView({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
-                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.find((v) => v.versionId === doc.currentVersionId)?.scanStatus === 'CLEAN' && (
+                            {isAdmin && doc.approvalStatus === 'PENDING' && doc.versions.find((v) => v.versionId === doc.currentVersionId)?.processingState === 'PENDING_APPROVAL' && (
                               <>
                                 <button
                                   type="button"
@@ -801,7 +798,7 @@ export function KnowledgeCenterView({
               Upload Official College PDF
             </h2>
             <p className="mt-1 text-xs text-[var(--muted)]">
-              Securely upload official PDF circulars, handbooks, and syllabi (max 20 MB). Files pass through private quarantine storage, automated ClamAV malware scanning, and Admin review.
+              Securely upload official PDF circulars, handbooks, and syllabi (max 20 MB). Files are checked as valid PDFs, stored privately, and published only after Admin approval. No malware scan is performed.
             </p>
           </div>
 
@@ -936,9 +933,9 @@ export function KnowledgeCenterView({
 
                         <div className="flex items-center gap-2 shrink-0">
                           <div className="flex flex-col items-end gap-2">
-                            {doc.sourceType === 'PDF' && currentVer?.scanStatus !== 'CLEAN' && (
+                            {doc.sourceType === 'PDF' && currentVer?.scanStatus === 'NOT_REQUIRED' && (
                               <p className="max-w-[250px] text-right text-[11px] leading-relaxed text-[var(--amber)]">
-                                Real security scan is not CLEAN yet. The server will block publication until a genuine clean scan succeeds.
+                                No malware scan is performed. Review the PDF yourself before selecting Approve & Publish.
                               </p>
                             )}
                             <button
