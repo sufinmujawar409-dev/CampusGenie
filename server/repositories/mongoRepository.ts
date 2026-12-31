@@ -1394,24 +1394,28 @@ export class MongoRepository implements CampusGenieRepository {
         .aggregate<DocumentChunkDoc & { _vectorScore?: number }>(pipeline)
         .toArray();
 
-      if (docs.length > 0) {
-        const results = docs
-          .map(({ _id, _vectorScore, ...rest }) => ({
-            chunk: { id: _id, ...rest } as DocumentChunkEntity,
-            score: typeof _vectorScore === 'number' ? _vectorScore : 0,
-          }))
-          .filter((item) => item.score >= params.minSimilarity)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, params.topK);
-        return { results, engine: 'atlas-vector-search' };
-      }
-    } catch {
-      // Atlas Vector Search index may not yet be provisioned in Atlas UI — fall back safely.
+      const results = docs
+        .map(({ _id, _vectorScore, ...rest }) => ({
+          chunk: { id: _id, ...rest } as DocumentChunkEntity,
+          score: typeof _vectorScore === 'number' ? _vectorScore : 0,
+        }))
+        .filter((item) => item.score >= params.minSimilarity)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, params.topK);
+      // A successful Atlas query with no matches is a real empty result, not a reason
+      // to download every approved embedding and run cosine similarity in Node.
+      return { results, engine: 'atlas-vector-search' };
+    } catch (err) {
+      const reason = err instanceof Error ? err.message.slice(0, 180) : 'unknown Atlas Vector Search error';
+      console.warn(`[CampusGenie RAG] Atlas Vector Search unavailable; using filtered cosine fallback. reason=${reason}`);
     }
 
-    const candidates = (await this.listAllApprovedIndexedChunks({
-      documentTypes: params.documentTypes,
-    })).filter((chunk) => !params.courseIds || params.courseIds.includes(chunk.courseId ?? 'ALL'));
+    // Keep the fallback bounded by the same authorization filters in MongoDB.
+    // Previously course filtering happened after loading every approved chunk.
+    const candidates = (await this.col<DocumentChunkDoc>('documentChunks')
+      .find(filter)
+      .toArray())
+      .map(({ _id, ...rest }) => ({ id: _id, ...rest } as DocumentChunkEntity));
     const scored: Array<{ chunk: DocumentChunkEntity; score: number }> = [];
     for (const chunk of candidates) {
       const a = params.queryVector;
