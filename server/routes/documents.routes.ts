@@ -1127,8 +1127,10 @@ documentsRouter.post(
           units: subject.units.map((unit) => ({
             unitNumber: unit.unitNumber,
             title: unit.title,
+            description: unit.description,
             chapters: unit.chapters,
             hours: unit.hours,
+            sourcePages: unit.sourcePages,
           })),
           category: subject.category,
           lectureHours: subject.lectureHours,
