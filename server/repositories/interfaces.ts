@@ -316,7 +316,7 @@ export interface CampusGenieRepository {
   listAcademicSubjectsBySemester(
     courseId: string,
     semesterId: string,
-    filters?: { publicationStatus?: AcademicPublicationStatus },
+    filters?: { publicationStatus?: AcademicPublicationStatus; syllabusVersionId?: string | null },
   ): Promise<AcademicSubjectEntity[]>;
   findAcademicSubjectById(id: string): Promise<AcademicSubjectEntity | null>;
   createAcademicSubject(subject: AcademicSubjectEntity): Promise<AcademicSubjectEntity>;
