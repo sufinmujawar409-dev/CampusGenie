@@ -77,6 +77,21 @@ export function KnowledgeCenterView({
     semester: { semesterName: string | null; subjects: Array<{ name: string; code: string | null }> };
   }>>([]);
   const [syllabusHistoryLoading, setSyllabusHistoryLoading] = useState(false);
+  const [syllabusReview, setSyllabusReview] = useState<{
+    version: { id: string; status: string; sourceLanguage: string; semester: {
+      semesterNumber: number; semesterName: string | null; academicYear: string | null;
+      syllabusScheme: string | null; sourcePages: number[];
+      subjects: Array<{ name: string; code: string | null; category: string | null; credits: number | null;
+        lectureHours: number | null; practicalHours: number | null; tutorialHours: number | null;
+        objectives: string[]; outcomes: string[]; sourcePages: number[]; units: Array<{ unitNumber: number; title: string; chapters: string[]; sourcePages: number[] }>;
+        practicals: string[]; assignments: string[]; assessment: string[]; textbooks: string[]; references: string[] }>;
+    }};
+    course: { code: string; name: string };
+    source: { title: string; fileName: string; pageCount: number | null } | null;
+  } | null>(null);
+  const [syllabusReviewBusy, setSyllabusReviewBusy] = useState(false);
+  const [syllabusCorrectionReason, setSyllabusCorrectionReason] = useState('');
+
 
   const isAdmin = role === 'ADMIN';
   const isTeacherOrAdmin = role === 'TEACHER' || role === 'ADMIN';
@@ -207,6 +222,43 @@ export function KnowledgeCenterView({
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'PDF upload failed.';
       setPdfFeedback({ ok: false, text: msg });
+    }
+  };
+
+  const openSyllabusReview = async (versionId: string) => {
+    setSyllabusReviewBusy(true);
+    setSyllabusReview(null);
+    try {
+      const result = await apiClient.get<NonNullable<typeof syllabusReview>>(
+        `/documents/syllabus-versions/${encodeURIComponent(versionId)}`,
+      );
+      setSyllabusReview(result);
+      setSyllabusCorrectionReason('');
+    } catch (error) {
+      onNotify(error instanceof ApiError ? error.message : 'Could not load syllabus review details.');
+    } finally {
+      setSyllabusReviewBusy(false);
+    }
+  };
+
+  const requestSyllabusCorrection = async () => {
+    if (!syllabusReview || !syllabusCorrectionReason.trim()) return;
+    setSyllabusReviewBusy(true);
+    try {
+      await apiClient.post(
+        `/documents/syllabus-versions/${encodeURIComponent(syllabusReview.version.id)}/needs-correction`,
+        { reason: syllabusCorrectionReason.trim() },
+      );
+      onNotify('Draft marked as needing correction. It is still unpublished.');
+      setSyllabusReview(null);
+      const history = await apiClient.get<{ versions: typeof syllabusHistory }>(
+        `/documents/syllabus-versions?courseId=${encodeURIComponent(syllabusCourseId)}`,
+      );
+      setSyllabusHistory(history.versions ?? []);
+    } catch (error) {
+      onNotify(error instanceof ApiError ? error.message : 'Could not update the syllabus review status.');
+    } finally {
+      setSyllabusReviewBusy(false);
     }
   };
 
@@ -1109,12 +1161,68 @@ export function KnowledgeCenterView({
                         {version.semester.subjects.length} subjects · {version.sourceLanguage} · {new Date(version.createdAt).toLocaleDateString()}
                       </p>
                     </div>
-                    <span className="rounded-md border border-[var(--line)] px-2 py-1 text-[10px] font-semibold text-[var(--amber)]">{version.status.replace(/_/g, ' ')}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-md border border-[var(--line)] px-2 py-1 text-[10px] font-semibold text-[var(--amber)]">{version.status.replace(/_/g, ' ')}</span>
+                      {(version.status === 'PENDING_REVIEW' || version.status === 'NEEDS_CORRECTION') && (
+                        <button type="button" onClick={() => void openSyllabusReview(version.id)} className="cg-btn cg-btn-outline px-3 py-1.5 text-[10px] font-semibold" disabled={syllabusReviewBusy}>
+                          Review draft
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
             )}
           </section>
+
+          {syllabusReview && (
+            <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)]">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-[var(--ink)]">Review extracted syllabus · Semester {syllabusReview.version.semester.semesterNumber}</h3>
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
+                    {syllabusReview.course.code} · {syllabusReview.source?.fileName ?? 'Source PDF unavailable'} · {syllabusReview.version.sourceLanguage}
+                  </p>
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
+                    Academic year: {syllabusReview.version.semester.academicYear ?? 'Not extracted'} · Scheme: {syllabusReview.version.semester.syllabusScheme ?? 'Not extracted'}
+                  </p>
+                </div>
+                <button type="button" onClick={() => setSyllabusReview(null)} className="cg-btn cg-btn-outline px-3 py-1.5 text-xs">Close</button>
+              </div>
+              <div className="mt-4 space-y-3">
+                {syllabusReview.version.semester.subjects.map((subject, index) => (
+                  <article key={`${subject.code ?? subject.name}-${index}`} className="rounded-lg border border-[var(--line)] p-3">
+                    <h4 className="text-xs font-semibold text-[var(--ink)]">{subject.name}{subject.code ? ` · ${subject.code}` : ''}</h4>
+                    <p className="mt-1 text-[11px] text-[var(--muted)]">
+                      Credits: {subject.credits ?? 'Not stated'} · Lecture: {subject.lectureHours ?? '—'} · Practical: {subject.practicalHours ?? '—'} · Tutorial: {subject.tutorialHours ?? '—'}
+                    </p>
+                    {subject.sourcePages.length > 0 && <p className="mt-1 text-[10px] text-[var(--muted)]">Source PDF pages: {subject.sourcePages.join(', ')}</p>}
+                    {subject.objectives.length > 0 && <p className="mt-2 text-[11px] text-[var(--ink-secondary)]"><strong>Objectives:</strong> {subject.objectives.join('; ')}</p>}
+                    {subject.outcomes.length > 0 && <p className="mt-1 text-[11px] text-[var(--ink-secondary)]"><strong>Outcomes:</strong> {subject.outcomes.join('; ')}</p>}
+                    {subject.units.map((unit) => (
+                      <p key={unit.unitNumber} className="mt-1 text-[11px] text-[var(--ink-secondary)]">
+                        Unit {unit.unitNumber}: {unit.title}{unit.chapters.length ? ` — ${unit.chapters.join(', ')}` : ''}{unit.sourcePages.length ? ` (PDF pages ${unit.sourcePages.join(', ')})` : ''}
+                      </p>
+                    ))}
+                    {subject.practicals.length > 0 && <p className="mt-1 text-[11px] text-[var(--ink-secondary)]"><strong>Practicals:</strong> {subject.practicals.join('; ')}</p>}
+                    {subject.assignments.length > 0 && <p className="mt-1 text-[11px] text-[var(--ink-secondary)]"><strong>Assignments:</strong> {subject.assignments.join('; ')}</p>}
+                    {subject.assessment.length > 0 && <p className="mt-1 text-[11px] text-[var(--ink-secondary)]"><strong>Assessment:</strong> {subject.assessment.join('; ')}</p>}
+                    {subject.textbooks.length > 0 && <p className="mt-1 text-[11px] text-[var(--ink-secondary)]"><strong>Textbooks:</strong> {subject.textbooks.join('; ')}</p>}
+                    {subject.references.length > 0 && <p className="mt-1 text-[11px] text-[var(--ink-secondary)]"><strong>References:</strong> {subject.references.join('; ')}</p>}
+                  </article>
+                ))}
+              </div>
+              <div className="mt-4 border-t border-[var(--line)] pt-4">
+                <label className="block text-xs font-semibold text-[var(--ink)]">Request correction</label>
+                <textarea value={syllabusCorrectionReason} onChange={(event) => setSyllabusCorrectionReason(event.target.value)} rows={2} maxLength={1000} placeholder="Explain what the Admin needs to correct before publication…" className="mt-2 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3 text-xs text-[var(--ink)]" />
+                <div className="mt-2 flex justify-end">
+                  <button type="button" onClick={() => void requestSyllabusCorrection()} disabled={syllabusReviewBusy || !syllabusCorrectionReason.trim()} className="cg-btn cg-btn-outline px-4 py-2 text-xs font-semibold disabled:opacity-50">
+                    {syllabusReviewBusy ? 'Saving…' : 'Mark Needs Correction'}
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
 
           {syllabusResults.length > 0 && (
             <section className="space-y-3">
