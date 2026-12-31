@@ -516,6 +516,8 @@ export interface AcademicSemesterEntity {
   academicYear: string; // e.g., 2024-25
   syllabusScheme: string; // e.g., RCU-SEP-UG-2024
   publicationStatus: AcademicPublicationStatus;
+  /** Points students to the currently published syllabus-version snapshot. */
+  currentSyllabusVersionId?: string | null;
   verificationStatus: AcademicVerificationStatus;
   sourceInfo: AcademicSourceInfo | null;
   submittedBy: string;
@@ -561,6 +563,8 @@ export interface AcademicSubjectEntity {
   textbooks?: string[];
   references?: string[];
   sourcePages?: number[];
+  /** Version key keeps old and replacement subject rows separate until the current pointer switches. */
+  syllabusVersionId?: string | null;
   syllabusDocumentId: string | null; // optional ref to official DocumentEntity
   publicationStatus: AcademicPublicationStatus;
   verificationStatus: AcademicVerificationStatus;
