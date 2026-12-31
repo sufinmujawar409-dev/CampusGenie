@@ -90,6 +90,7 @@ export function KnowledgeCenterView({
     source: { title: string; fileName: string; pageCount: number | null } | null;
   } | null>(null);
   const [syllabusReviewBusy, setSyllabusReviewBusy] = useState(false);
+  const [syllabusReindexingId, setSyllabusReindexingId] = useState<string | null>(null);
   const [syllabusEditDraft, setSyllabusEditDraft] = useState<NonNullable<typeof syllabusReview>['version']['semester'] | null>(null);
   const [syllabusCorrectionReason, setSyllabusCorrectionReason] = useState('');
 
@@ -223,6 +224,21 @@ export function KnowledgeCenterView({
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : 'PDF upload failed.';
       setPdfFeedback({ ok: false, text: msg });
+    }
+  };
+
+  const retrySyllabusIndex = async (versionId: string) => {
+    setSyllabusReindexingId(versionId);
+    try {
+      const result = await apiClient.post<{ indexing?: { chunkCount?: number } }>(
+        `/documents/syllabus-versions/${encodeURIComponent(versionId)}/reindex`,
+        {},
+      );
+      onNotify(`Syllabus source PDF indexed successfully (${result.indexing?.chunkCount ?? 0} chunks).`);
+    } catch (error) {
+      onNotify(error instanceof ApiError ? error.message : 'Syllabus RAG re-indexing failed.');
+    } finally {
+      setSyllabusReindexingId(null);
     }
   };
 
@@ -1228,6 +1244,11 @@ export function KnowledgeCenterView({
                       {(version.status === 'PENDING_REVIEW' || version.status === 'NEEDS_CORRECTION') && (
                         <button type="button" onClick={() => void openSyllabusReview(version.id)} className="cg-btn cg-btn-outline px-3 py-1.5 text-[10px] font-semibold" disabled={syllabusReviewBusy}>
                           Review draft
+                        </button>
+                      )}
+                      {version.status === 'PUBLISHED' && (
+                        <button type="button" onClick={() => void retrySyllabusIndex(version.id)} className="cg-btn cg-btn-outline px-3 py-1.5 text-[10px] font-semibold" disabled={syllabusReindexingId === version.id}>
+                          {syllabusReindexingId === version.id ? 'Indexing…' : 'Retry RAG index'}
                         </button>
                       )}
                     </div>
