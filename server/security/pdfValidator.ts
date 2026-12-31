@@ -25,8 +25,8 @@ export interface PdfValidationResult {
  * configured size limit (20 MB default). Throws AppError(400, 'FILE_NOT_ALLOWED')
  * on any failed check.
  *
- * Note: Structural validation does NOT replace malware scanning. Documents
- * MUST remain quarantined and never be marked CLEAN without ClamAV verification.
+ * Note: This performs structural PDF validation only. It does not perform
+ * malware scanning; publication is controlled by explicit Admin approval.
  */
 export function validatePdfBuffer(input: PdfValidationInput): PdfValidationResult {
   const { body, contentType, fileName, expectedChecksumSha256 } = input;
