@@ -1189,14 +1189,9 @@ documentsRouter.post(
         }
       }
 
-      // Index the approved original PDF so future RAG answers can cite its real PDF pages.
+      // Activate the structured records first. RAG indexing follows publication so
+      // an unpublished draft is never exposed through the college knowledge index.
       let indexingWarning: string | null = null;
-      try {
-        await processApprovedDocument(document.id, sourceVersion.versionId);
-      } catch (indexError) {
-        indexingWarning = indexError instanceof Error ? indexError.message : String(indexError);
-      }
-
       for (const id of newSubjectIds) {
         const updated = await repo.updateAcademicSubject(id, {
           publicationStatus: 'APPROVED',
@@ -1218,9 +1213,6 @@ documentsRouter.post(
         courseId: version.courseId,
         semesterNumber: version.semesterNumber,
       })).filter((item) => item.status === 'PUBLISHED' && item.id !== version.id);
-      for (const prior of priorPublished) {
-        await repo.updateSyllabusVersion(prior.id, { status: 'ARCHIVED', archivedAt: now });
-      }
       const publishedVersion = await repo.updateSyllabusVersion(version.id, {
         status: 'PUBLISHED',
         publishedBy: req.user!.id,
@@ -1228,6 +1220,9 @@ documentsRouter.post(
         archivedAt: null,
       });
       if (!publishedVersion) throw new AppError(503, 'SERVER_ERROR', 'The syllabus version status could not be finalized.');
+      for (const prior of priorPublished) {
+        await repo.updateSyllabusVersion(prior.id, { status: 'ARCHIVED', archivedAt: now });
+      }
 
       // Retire the replaced subject rows only after all new records are active.
       for (const subject of oldSubjects) {
@@ -1236,6 +1231,11 @@ documentsRouter.post(
         }
       }
       committed = true;
+      try {
+        await processApprovedDocument(document.id, sourceVersion.versionId);
+      } catch (indexError) {
+        indexingWarning = indexError instanceof Error ? indexError.message : String(indexError);
+      }
       await recordAudit({
         actorUserId: req.user!.id,
         actorRole: 'ADMIN',
