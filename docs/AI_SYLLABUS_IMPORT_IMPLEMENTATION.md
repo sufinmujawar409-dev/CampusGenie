@@ -61,15 +61,18 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 - Generic document approval and generic RAG indexing must not publish a Syllabus document outside the syllabus workflow.
 
 ## Current implementation status
-- Structured AI extraction schema and text-only Gemini extraction engine added.
-- Admin-only upload and extraction preview endpoint added.
-- Admin Syllabus Management upload screen added.
-- Extracted semester records can be saved as pending review versions.
-- MongoDB and in-memory repository contracts support semester version history.
-- Admin can view saved semester-wise version history.
-- Generic document approval is blocked for Syllabus PDFs to prevent bypassing syllabus validation.
-- Not yet implemented: explicit publication into canonical Academic Hub rows, archived/current switching, Student syllabus detail display, original PDF student access for published syllabus versions, and RAG integration for structured syllabus data.
-- Build and tests must be run before treating this implementation as verified.
+- Structured AI extraction schema and text-only Gemini extraction engine are implemented.
+- Admin-only upload, extraction preview, and pending-draft persistence are implemented.
+- MongoDB and in-memory repositories support independent semester version history.
+- Admin can open a draft review panel, inspect extracted fields and source pages, edit semester academic year/scheme and subject name/code/credits, and save corrections.
+- Admin can mark a draft as `NEEDS_CORRECTION` with a reason.
+- Admin can explicitly publish one semester at a time. The publication route stages new canonical rows as PENDING, archives replaced subject rows, approves the source PDF through the existing document approval path, then activates the new semester and subjects.
+- Failed publication attempts make a best-effort rollback of staged subject/semester records and restore the previous published syllabus version. The previous syllabus remains the active version until the new semester is activated.
+- The original PDF is approved and sent through the existing RAG indexing pipeline after the structured semester is published. If indexing fails, the semester remains published and Admin can retry indexing from version history.
+- Archived subject rows remain available as history and are excluded from active subject uniqueness checks. The legacy MongoDB unique index is replaced with a partial unique index that applies only to non-archived subject rows.
+- Generic document approval and generic RAG re-indexing remain blocked for Syllabus PDFs to prevent bypassing the dedicated workflow.
+- Still not implemented: Student-facing structured syllabus detail presentation and a dedicated original-PDF open/download action from Academic Hub; RAG retrieval has the approved source PDF/page chunks, but structured syllabus snapshots are not separately embedded.
+- Build and tests must be run before treating this implementation as verified. No local build/test execution has been completed in this work session.
 
 ## Acceptance criteria
 1. Uploading a semester PDF creates a pending version for that semester only.
@@ -85,13 +88,13 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 11. Tests cover Admin-only writes, student course scoping, version rollback safety, duplicate uploads, extraction failure, and citation correctness.
 
 ## Delivery stages
-1. Inspect and map current academic/document/storage/RAG architecture.
-2. Implement persistence contracts and processing service with tests.
-3. Implement Admin Syllabus Management upload and version-history UI.
-4. Implement explicit Admin review and publish workflow.
-5. Implement Student structured syllabus + original PDF display.
-6. Integrate current published syllabus snapshots with RAG retrieval and page citations.
-7. Run lint, build, security tests, and targeted syllabus tests.
+1. Inspect and map current academic/document/storage/RAG architecture. (Completed)
+2. Implement persistence contracts and processing service with tests. (Implemented; tests not yet executed)
+3. Implement Admin Syllabus Management upload and version-history UI. (Implemented)
+4. Implement explicit Admin review, correction, and semester publish workflow. (Implemented; requires test verification)
+5. Implement Student structured syllabus + original PDF display. (Next)
+6. Integrate current published syllabus snapshots with RAG retrieval and page citations. (PDF page indexing exists; structured snapshot retrieval remains future work)
+7. Run lint, build, security tests, and targeted syllabus tests. (Not yet executed)
 
 ## Important implementation guard
 Do not merge this branch into master or deploy it without explicit user approval. Do not replace existing academic data until the new extracted version has passed validation and is ready to publish.
