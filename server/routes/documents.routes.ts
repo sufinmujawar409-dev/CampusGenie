@@ -179,6 +179,21 @@ knowledgeRouter.get('/sources/:sourceId', async (req: AuthenticatedRequest, res:
       sendError(res, 404, 'NOT_FOUND', 'Verified source not found.');
       return;
     }
+    if (req.user!.role === 'STUDENT' && doc.documentType === 'Subject Material') {
+      const [subject, semester, course] = await Promise.all([
+        doc.subjectId ? getRepository().findAcademicSubjectById(doc.subjectId) : null,
+        doc.semesterId ? getRepository().findAcademicSemesterById(doc.semesterId) : null,
+        doc.courseId ? getRepository().findAcademicCourseById(doc.courseId) : null,
+      ]);
+      if (!subject || !semester || !course || course.status !== 'ACTIVE' ||
+          subject.id !== doc.subjectId || subject.courseId !== doc.courseId ||
+          subject.semesterId !== doc.semesterId || semester.courseId !== doc.courseId ||
+          semester.publicationStatus !== 'APPROVED' || subject.publicationStatus !== 'APPROVED' ||
+          (subject.syllabusVersionId ?? null) !== (semester.currentSyllabusVersionId ?? null)) {
+        sendError(res, 404, 'NOT_FOUND', 'Verified source not found.');
+        return;
+      }
+    }
     const currentVer = doc.versions.find((v) => v.versionId === doc.currentVersionId);
     sendSuccess(
       res,
@@ -1489,6 +1504,22 @@ documentsRouter.get(
       ) {
         sendError(res, 404, 'NOT_FOUND', 'Document file not found.');
         return;
+      }
+
+      if (role === 'STUDENT' && doc.documentType === 'Subject Material') {
+        const [subject, semester, course] = await Promise.all([
+          doc.subjectId ? getRepository().findAcademicSubjectById(doc.subjectId) : null,
+          doc.semesterId ? getRepository().findAcademicSemesterById(doc.semesterId) : null,
+          doc.courseId ? getRepository().findAcademicCourseById(doc.courseId) : null,
+        ]);
+        if (!subject || !semester || !course || course.status !== 'ACTIVE' ||
+            subject.id !== doc.subjectId || subject.courseId !== doc.courseId ||
+            subject.semesterId !== doc.semesterId || semester.courseId !== doc.courseId ||
+            semester.publicationStatus !== 'APPROVED' || subject.publicationStatus !== 'APPROVED' ||
+            (subject.syllabusVersionId ?? null) !== (semester.currentSyllabusVersionId ?? null)) {
+          sendError(res, 404, 'NOT_FOUND', 'Document file not found.');
+          return;
+        }
       }
 
       const version = doc.versions.find((item) => item.versionId === doc.currentVersionId);
