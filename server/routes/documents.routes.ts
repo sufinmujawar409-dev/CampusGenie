@@ -1004,6 +1004,7 @@ documentsRouter.post(
     let createdSemesterId: string | null = null;
     const oldSubjects: AcademicSubjectEntity[] = [];
     const newSubjectIds: string[] = [];
+    const previousPublishedVersions: SyllabusVersionEntity[] = [];
     let semesterId: string | null = null;
     let sourceDocumentId: string | null = null;
     let sourceVersionId: string | null = null;
@@ -1209,10 +1210,10 @@ documentsRouter.post(
       });
       if (!publishedSemester) throw new AppError(503, 'SERVER_ERROR', 'The semester could not be activated.');
 
-      const priorPublished = (await repo.listSyllabusVersions({
+      previousPublishedVersions.push(...(await repo.listSyllabusVersions({
         courseId: version.courseId,
         semesterNumber: version.semesterNumber,
-      })).filter((item) => item.status === 'PUBLISHED' && item.id !== version.id);
+      })).filter((item) => item.status === 'PUBLISHED' && item.id !== version.id));
       const publishedVersion = await repo.updateSyllabusVersion(version.id, {
         status: 'PUBLISHED',
         publishedBy: req.user!.id,
@@ -1220,7 +1221,7 @@ documentsRouter.post(
         archivedAt: null,
       });
       if (!publishedVersion) throw new AppError(503, 'SERVER_ERROR', 'The syllabus version status could not be finalized.');
-      for (const prior of priorPublished) {
+      for (const prior of previousPublishedVersions) {
         await repo.updateSyllabusVersion(prior.id, { status: 'ARCHIVED', archivedAt: now });
       }
 
@@ -1267,6 +1268,18 @@ documentsRouter.post(
             reviewedBy: subject.reviewedBy,
             reviewedAt: subject.reviewedAt,
             updatedAt: rollbackAt,
+          }).catch(() => undefined);
+        }
+        await repo.updateSyllabusVersion(version.id, {
+          status: 'PENDING_REVIEW',
+          publishedBy: null,
+          publishedAt: null,
+          archivedAt: null,
+        }).catch(() => undefined);
+        for (const prior of previousPublishedVersions) {
+          await repo.updateSyllabusVersion(prior.id, {
+            status: 'PUBLISHED',
+            archivedAt: null,
           }).catch(() => undefined);
         }
         if (oldSemester && semesterId) {
