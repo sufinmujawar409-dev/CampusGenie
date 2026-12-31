@@ -1427,6 +1427,7 @@ export class MemoryRepository implements CampusGenieRepository {
         existing.collegeId === subject.collegeId &&
         existing.courseId === subject.courseId &&
         existing.semesterId === subject.semesterId &&
+        existing.publicationStatus !== 'ARCHIVED' &&
         (existing.nameNormalized === subject.nameNormalized ||
           (subject.codeNormalized && existing.codeNormalized === subject.codeNormalized))
       ) {
