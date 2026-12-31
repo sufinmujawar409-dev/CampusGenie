@@ -67,7 +67,9 @@ if (rawStorageMode === 'mongo') {
 } else if (rawStorageMode === 'memory') {
   storageMode = 'memory';
 } else if (!rawStorageMode) {
-  storageMode = 'memory';
+  // Prefer the real database automatically when a MongoDB URI is configured.
+  // Keep memory mode only for an explicitly unconfigured local demo.
+  storageMode = mongoUri ? 'mongo' : 'memory';
 } else {
   throw new Error(`Invalid STORAGE_MODE "${rawStorageMode}". Allowed values: "memory" or "mongo".`);
 }
