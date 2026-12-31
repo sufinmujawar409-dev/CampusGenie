@@ -29,6 +29,6 @@ jobs:
       - name: Security and authentication tests
         run: npm run test:security
       - name: Syllabus extraction and version tests
-        run: npm run test:syllabus-schema && npm run test:syllabus-versions && npm run test:syllabus-subject-archive
+        run: npm run test:syllabus-schema && npm run test:syllabus-versions && npm run test:syllabus-subject-archive && npm run test:syllabus-rag-visibility
       - name: Production build
         run: npm run build
