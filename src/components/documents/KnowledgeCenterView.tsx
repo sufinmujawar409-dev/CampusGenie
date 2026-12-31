@@ -90,6 +90,7 @@ export function KnowledgeCenterView({
     source: { title: string; fileName: string; pageCount: number | null } | null;
   } | null>(null);
   const [syllabusReviewBusy, setSyllabusReviewBusy] = useState(false);
+  const [syllabusEditDraft, setSyllabusEditDraft] = useState<NonNullable<typeof syllabusReview>['version']['semester'] | null>(null);
   const [syllabusCorrectionReason, setSyllabusCorrectionReason] = useState('');
 
 
@@ -233,9 +234,32 @@ export function KnowledgeCenterView({
         `/documents/syllabus-versions/${encodeURIComponent(versionId)}`,
       );
       setSyllabusReview(result);
+      setSyllabusEditDraft(result.version.semester);
       setSyllabusCorrectionReason('');
     } catch (error) {
       onNotify(error instanceof ApiError ? error.message : 'Could not load syllabus review details.');
+    } finally {
+      setSyllabusReviewBusy(false);
+    }
+  };
+
+  const saveSyllabusCorrections = async () => {
+    if (!syllabusReview || !syllabusEditDraft) return;
+    setSyllabusReviewBusy(true);
+    try {
+      const result = await apiClient.patch<{ version: NonNullable<typeof syllabusReview>['version'] }>(
+        `/documents/syllabus-versions/${encodeURIComponent(syllabusReview.version.id)}`,
+        { semester: syllabusEditDraft },
+      );
+      setSyllabusReview({ ...syllabusReview, version: { ...syllabusReview.version, ...result.version } });
+      setSyllabusEditDraft(result.version.semester);
+      onNotify('Syllabus corrections saved. Review the updated draft before publishing.');
+      const history = await apiClient.get<{ versions: typeof syllabusHistory }>(
+        `/documents/syllabus-versions?courseId=${encodeURIComponent(syllabusCourseId)}`,
+      );
+      setSyllabusHistory(history.versions ?? []);
+    } catch (error) {
+      onNotify(error instanceof ApiError ? error.message : 'Could not save syllabus corrections.');
     } finally {
       setSyllabusReviewBusy(false);
     }
@@ -1214,16 +1238,25 @@ export function KnowledgeCenterView({
                   <p className="mt-1 text-[11px] text-[var(--muted)]">
                     {syllabusReview.course.code} · {syllabusReview.source?.fileName ?? 'Source PDF unavailable'} · {syllabusReview.version.sourceLanguage}
                   </p>
-                  <p className="mt-1 text-[11px] text-[var(--muted)]">
-                    Academic year: {syllabusReview.version.semester.academicYear ?? 'Not extracted'} · Scheme: {syllabusReview.version.semester.syllabusScheme ?? 'Not extracted'}
-                  </p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <label className="text-[10px] font-semibold text-[var(--muted)]">Academic year
+                      <input value={syllabusEditDraft?.academicYear ?? ''} onChange={(event) => setSyllabusEditDraft((current) => current ? { ...current, academicYear: event.target.value || null } : current)} placeholder="e.g. 2026-27" className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-xs text-[var(--ink)]" />
+                    </label>
+                    <label className="text-[10px] font-semibold text-[var(--muted)]">Syllabus scheme
+                      <input value={syllabusEditDraft?.syllabusScheme ?? ''} onChange={(event) => setSyllabusEditDraft((current) => current ? { ...current, syllabusScheme: event.target.value || null } : current)} placeholder="Enter the exact scheme from the PDF" className="mt-1 h-9 w-full rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-xs text-[var(--ink)]" />
+                    </label>
+                  </div>
                 </div>
                 <button type="button" onClick={() => setSyllabusReview(null)} className="cg-btn cg-btn-outline px-3 py-1.5 text-xs">Close</button>
               </div>
               <div className="mt-4 space-y-3">
                 {syllabusReview.version.semester.subjects.map((subject, index) => (
                   <article key={`${subject.code ?? subject.name}-${index}`} className="rounded-lg border border-[var(--line)] p-3">
-                    <h4 className="text-xs font-semibold text-[var(--ink)]">{subject.name}{subject.code ? ` · ${subject.code}` : ''}</h4>
+                    <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.6fr)_100px]">
+                      <input aria-label="Subject name" value={syllabusEditDraft?.subjects[index]?.name ?? subject.name} onChange={(event) => setSyllabusEditDraft((current) => current ? { ...current, subjects: current.subjects.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item) } : current)} className="h-8 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-xs font-semibold text-[var(--ink)]" />
+                      <input aria-label="Subject code" value={syllabusEditDraft?.subjects[index]?.code ?? ''} onChange={(event) => setSyllabusEditDraft((current) => current ? { ...current, subjects: current.subjects.map((item, itemIndex) => itemIndex === index ? { ...item, code: event.target.value || null } : item) } : current)} placeholder="Subject code" className="h-8 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-xs text-[var(--ink)]" />
+                      <input aria-label="Credits" type="number" min="0" step="0.5" value={syllabusEditDraft?.subjects[index]?.credits ?? ''} onChange={(event) => setSyllabusEditDraft((current) => current ? { ...current, subjects: current.subjects.map((item, itemIndex) => itemIndex === index ? { ...item, credits: event.target.value === '' ? null : Number(event.target.value) } : item) } : current)} placeholder="Credits" className="h-8 rounded-md border border-[var(--line)] bg-[var(--surface)] px-2 text-xs text-[var(--ink)]" />
+                    </div>
                     <p className="mt-1 text-[11px] text-[var(--muted)]">
                       Credits: {subject.credits ?? 'Not stated'} · Lecture: {subject.lectureHours ?? '—'} · Practical: {subject.practicalHours ?? '—'} · Tutorial: {subject.tutorialHours ?? '—'}
                     </p>
@@ -1247,7 +1280,10 @@ export function KnowledgeCenterView({
                 <label className="block text-xs font-semibold text-[var(--ink)]">Request correction</label>
                 <textarea value={syllabusCorrectionReason} onChange={(event) => setSyllabusCorrectionReason(event.target.value)} rows={2} maxLength={1000} placeholder="Explain what the Admin needs to correct before publication…" className="mt-2 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] p-3 text-xs text-[var(--ink)]" />
                 <div className="mt-2 flex flex-wrap justify-end gap-2">
-                  <button type="button" onClick={() => void requestSyllabusCorrection()} disabled={syllabusReviewBusy || !syllabusCorrectionReason.trim()} className="cg-btn cg-btn-outline px-4 py-2 text-xs font-semibold disabled:opacity-50">
+                  <button type="button" onClick={() => void saveSyllabusCorrections()} disabled={syllabusReviewBusy || !syllabusEditDraft} className="cg-btn cg-btn-outline px-4 py-2 text-xs font-semibold disabled:opacity-50">
+                    Save Corrections
+                  </button>
+                  <button type="button" onClick={() => void requestSyllabusCorrection() disabled={syllabusReviewBusy || !syllabusCorrectionReason.trim()} className="cg-btn cg-btn-outline px-4 py-2 text-xs font-semibold disabled:opacity-50">
                     Mark Needs Correction
                   </button>
                   <button
