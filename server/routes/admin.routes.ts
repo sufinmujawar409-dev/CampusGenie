@@ -940,14 +940,14 @@ adminRouter.post(
         action: 'DOCUMENT_VERSION_RESTORED',
         targetType: 'DOCUMENT',
         targetId: doc.id,
-        summary: `Restored version #${target.versionNumber} as new PENDING_SCAN version #${maxVersionNum + 1}; prior scan clearance reset so fresh scanning is required before approval.`,
+        summary: `Restored version #${target.versionNumber} as new pending Admin review version #${maxVersionNum + 1}; no malware scan was performed.`,
         requestId: req.requestId,
       });
 
       sendSuccess(
         res,
         { document: toPublicDocument(updated) },
-        'Version restored as pending review (fresh ClamAV scan required before approval)',
+        'Version restored as pending Admin review (no malware scan performed)',
       );
     } catch (err) {
       next(err);
