@@ -1009,14 +1009,15 @@ documentsRouter.post(
     let semesterId: string | null = null;
     let sourceDocumentId: string | null = null;
     let sourceVersionId: string | null = null;
-    let version: SyllabusVersionEntity | null = null;
+    let rollbackVersionId: string | null = null;
     let committed = false;
     try {
-      version = (await repo.listSyllabusVersions()).find((item) => item.id === req.params.versionId) ?? null;
+      const version = (await repo.listSyllabusVersions()).find((item) => item.id === req.params.versionId);
       if (!version || version.collegeId !== COLLEGE_ID) {
         sendError(res, 404, 'NOT_FOUND', 'Syllabus version not found.');
         return;
       }
+      rollbackVersionId = version.id;
       if (version.status !== 'PENDING_REVIEW') {
         sendError(res, 409, 'VALIDATION_ERROR', 'Only a reviewed pending syllabus draft can be published.');
         return;
@@ -1291,8 +1292,8 @@ documentsRouter.post(
             updatedAt: rollbackAt,
           }).catch(() => undefined);
         }
-        if (version) {
-          await repo.updateSyllabusVersion(version.id, {
+        if (rollbackVersionId) {
+          await repo.updateSyllabusVersion(rollbackVersionId, {
             status: 'PENDING_REVIEW',
             publishedBy: null,
             publishedAt: null,
