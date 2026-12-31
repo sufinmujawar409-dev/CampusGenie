@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { env } from '../config/env';
 import { getRepository, getStorageMode, getStorageStatus } from '../repositories';
 import { getObjectStorageStatus } from '../storage';
+import { isRagReady } from '../rag/ragPipeline';
 import { sendSuccess } from '../utils/apiResponse';
 
 export const healthRouter = Router();
@@ -34,7 +35,7 @@ healthRouter.get('/', async (_req, res) => {
       aiConnected: env.geminiApiKeyConfigured,
       aiConfigured: env.geminiApiKeyConfigured,
       aiModel: env.defaultAiModel,
-      ragConnected: env.geminiApiKeyConfigured,
+      ragConnected: isRagReady() && (mode === 'mongo' ? databaseConnected : false),
       jwtSecretConfigured: env.jwtSecretFromEnv,
       objectStorageProvider: objectStorageStatus.provider,
       objectStorageConfigured: objectStorageStatus.configured,
@@ -45,6 +46,8 @@ healthRouter.get('/', async (_req, res) => {
       embeddingModel: env.rag.embeddingModel,
       embeddingDimensionsProposed: env.rag.embeddingDimensions,
       embeddingDimensionsVerified: true,
+      ragReady: isRagReady() && mode === 'mongo' && databaseConnected,
+      demoMode: mode === 'memory',
       timestamp: new Date().toISOString(),
     },
     isHealthy ? 'CampusGenie API is running' : 'Database service is unavailable',
