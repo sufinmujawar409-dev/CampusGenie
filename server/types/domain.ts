@@ -270,7 +270,11 @@ export interface DocumentEntity {
   collegeId: typeof COLLEGE_ID;
   title: string;
   description: string;
-  documentType: KnowledgeCategory | 'Handbook' | 'Syllabus' | 'Exam Notice' | 'Calendar' | 'Announcement' | 'Other';
+  documentType: KnowledgeCategory | 'Handbook' | 'Syllabus' | 'Subject Material' | 'Exam Notice' | 'Calendar' | 'Announcement' | 'Other';
+  /** Subject-linked study resources; present only for Subject Material documents. */
+  semesterId?: string | null;
+  subjectId?: string | null;
+  materialType?: 'NOTES' | 'PRACTICAL_MANUAL' | 'QUESTION_BANK' | 'ASSIGNMENT' | 'TEXTBOOK_REFERENCE' | 'SYLLABUS' | 'OTHER' | null;
   /** Academic Hub course ID; null/ALL means common college-wide information. */
   courseId?: string | null;
   sourceType?: DocumentSourceType;
