@@ -212,8 +212,8 @@ export async function ensureIndexes(db: Db): Promise<IndexSummary[]> {
       collection: 'academicSubjects',
       specs: [
         {
-          key: { collegeId: 1, courseId: 1, semesterId: 1, nameNormalized: 1 },
-          name: 'uniq_academic_subjects_course_sem_name_active',
+          key: { collegeId: 1, courseId: 1, semesterId: 1, syllabusVersionId: 1, nameNormalized: 1 },
+          name: 'uniq_academic_subjects_course_sem_version_name_active',
           unique: true,
           partialFilterExpression: { publicationStatus: { $in: ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'] } },
         },
@@ -313,8 +313,13 @@ export async function ensureIndexes(db: Db): Promise<IndexSummary[]> {
   ).hasNext();
   if (subjectCollectionExists) {
     const existingSubjectIndexes = await academicSubjectCollection.indexes();
-    if (existingSubjectIndexes.some((index) => index.name === 'uniq_academic_subjects_course_sem_name')) {
-      await academicSubjectCollection.dropIndex('uniq_academic_subjects_course_sem_name');
+    for (const legacyIndexName of [
+      'uniq_academic_subjects_course_sem_name',
+      'uniq_academic_subjects_course_sem_name_active',
+    ]) {
+      if (existingSubjectIndexes.some((index) => index.name === legacyIndexName)) {
+        await academicSubjectCollection.dropIndex(legacyIndexName);
+      }
     }
   }
 
