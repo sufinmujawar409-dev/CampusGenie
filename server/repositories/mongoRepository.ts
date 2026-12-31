@@ -1859,6 +1859,7 @@ export class MongoRepository implements CampusGenieRepository {
         courseId: subject.courseId,
         semesterId: subject.semesterId,
         codeNormalized: subject.codeNormalized,
+        publicationStatus: { $ne: 'ARCHIVED' },
       });
       if (dupCode) {
         throw new DuplicateResourceError(
