@@ -279,6 +279,8 @@ documentsRouter.get('/subjects/:subjectId/materials', async (req: AuthenticatedR
           doc.subjectId !== subject.id || doc.courseId !== subject.courseId ||
           doc.semesterId !== subject.semesterId) return false;
       if (req.user!.role === 'ADMIN') return true;
+      // Teachers can track their own pending submissions; students only receive approved materials.
+      if (req.user!.role === 'TEACHER' && doc.submittedBy === req.user!.id) return true;
       const currentVersion = doc.versions.find((version) => version.versionId === doc.currentVersionId);
       return doc.approvalStatus === 'APPROVED' &&
         doc.processingState !== 'BLOCKED' && doc.processingState !== 'RETIRED' &&
