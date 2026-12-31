@@ -251,6 +251,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
   const [courseLoadError, setCourseLoadError] = useState('');
   const courseOptions = courses.length > 0 ? courses : fallbackCourses;
   const [records, setRecords] = useState<RosterRecord[]>([]);
+  const [rosterListExpanded, setRosterListExpanded] = useState(false);
   const [studentUsers, setStudentUsers] = useState<PublicUser[]>([]);
   const [filterCourseId, setFilterCourseId] = useState('');
   const [filterSemesterNumber, setFilterSemesterNumber] = useState('');
@@ -464,7 +465,10 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
         <div><h2 className="font-display text-lg font-semibold text-[var(--ink)]">Student Eligibility Roster</h2>
           <p className="mt-1 text-xs text-[var(--muted)]">Only exact Registration Numbers in this Admin-approved roster can create student accounts. Roster email is informational; students verify their own email.</p></div>
-        <span className="rounded-full bg-[var(--surface-subtle)] px-3 py-1 text-xs font-semibold text-[var(--ink-secondary)]">{records.length} records</span>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full bg-[var(--surface-subtle)] px-3 py-1 text-xs font-semibold text-[var(--ink-secondary)]">{records.length} records</span>
+          {enabled && <button type="button" aria-expanded={rosterListExpanded} aria-controls="student-roster-record-list" onClick={() => setRosterListExpanded((expanded) => !expanded)} className="cg-button-secondary min-h-9 px-3 py-2 text-xs font-semibold">{rosterListExpanded ? 'Collapse list' : 'View all students'}</button>}
+        </div>
       </div>
       {!enabled ? <p className="mt-3 text-xs text-[var(--muted)]">Sign in with an Admin account to manage the roster.</p> : <>
         {courseLoadError && <p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-3 text-xs text-amber-700">{courseLoadError}</p>}
@@ -501,7 +505,8 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
           <button type="button" disabled={busy || validRows.length === 0} onClick={() => void confirmImport()} className="cg-button-primary mt-3 px-4 py-2 text-xs disabled:opacity-50">{busy ? 'Saving…' : `Confirm and save ${validRows.length} valid row(s)`}</button>
         </div>}
         {message && <p role="status" className={`mt-3 rounded-lg p-3 text-xs ${message.ok ? 'bg-emerald-500/10 text-emerald-700' : 'bg-red-500/10 text-red-600'}`}>{message.text}</p>}
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {rosterListExpanded && <div id="student-roster-record-list" className="mt-4 rounded-xl border border-[var(--line)] p-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-[var(--ink-secondary)]">Filter by Course
             <select value={filterCourseId} onChange={(event) => { setFilterCourseId(event.target.value); setFilterSemesterNumber(''); }} className="cg-input mt-1 h-11 w-full px-4 text-sm">
               <option value="">All courses</option>
@@ -522,6 +527,7 @@ export function StudentRosterPanel({ courses, enabled }: { courses: AcademicCour
             return <tr key={record.id} className="border-b border-[var(--line)]"><td className="py-2 font-mono">{record.id}</td><td>{record.fullName}</td><td>{courseOptions.find((course) => course.id === record.courseId)?.code ?? 'Course unavailable'}</td><td>{record.semesterNumber ? `Sem ${record.semesterNumber}` : 'Not assigned'}</td><td>{record.academicYear || '—'}</td><td>{record.email || '—'}</td><td>{account ? account.accountStatus : 'Not registered'}</td><td>{account?.lastLoginAt ? new Date(account.lastLoginAt).toLocaleString() : 'Never'}</td><td>{record.isEligible ? 'Eligible' : 'Disabled'}</td><td><button type="button" disabled={busy || !record.semesterId} onClick={() => void toggleEligibility(record)} className="text-[var(--accent)] underline disabled:opacity-40">{record.isEligible ? 'Deactivate' : 'Reactivate'}</button></td></tr>;
           })}</tbody></table>
           {visibleRecords.length === 0 && <p className="py-4 text-xs text-[var(--muted)]">No student records match these filters.</p>}</div>
+        </div>}
       </>}
     </section>
   );
