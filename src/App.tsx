@@ -837,8 +837,12 @@ function AppContent() {
     notify('JSON preview export downloaded.');
   };
 
+  // Conversation state can contain local preview/demo student data. Never expose
+  // that shared state to Teacher or Admin workspaces.
   const activeConversation =
-    state.conversations.find((c) => c.id === state.activeChatId) ?? null;
+    effectiveRole === 'STUDENT'
+      ? state.conversations.find((c) => c.id === state.activeChatId) ?? null
+      : null;
 
   const effectiveView: AppView =
     state.activeView === 'landing'
@@ -909,8 +913,8 @@ function AppContent() {
         onSelectView={handleSelectView}
         activeRole={effectiveRole}
         onChangeRole={handleChangeRole}
-        conversations={state.conversations}
-        activeChatId={state.activeChatId}
+        conversations={effectiveRole === 'STUDENT' ? state.conversations : []}
+        activeChatId={effectiveRole === 'STUDENT' ? state.activeChatId : null}
         onNewChat={() => {
           stopStreaming();
           pushViewHistory('chat', false);
