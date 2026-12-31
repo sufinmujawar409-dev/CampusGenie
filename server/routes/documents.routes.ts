@@ -258,7 +258,31 @@ documentsRouter.post(
         documentType: req.headers['x-doc-type'],
         courseId: req.headers['x-doc-course-id'] ?? 'ALL',
         fileName: req.headers['x-doc-file-name'],
+        semesterId: req.headers['x-doc-semester-id'],
+        subjectId: req.headers['x-doc-subject-id'],
+        materialType: req.headers['x-doc-material-type'],
       });
+      if (parsedMeta.documentType === 'Subject Material') {
+        if (req.user!.role !== 'ADMIN') {
+          sendError(res, 403, 'FORBIDDEN', 'Only Admin can upload subject learning PDFs.');
+          return;
+        }
+        if (!parsedMeta.semesterId || !parsedMeta.subjectId || !parsedMeta.materialType || parsedMeta.courseId === 'ALL') {
+          sendError(res, 400, 'VALIDATION_ERROR', 'Subject materials require a course, semester, subject, and document type.');
+          return;
+        }
+        const [semester, subject] = await Promise.all([
+          repo.findAcademicSemesterById(parsedMeta.semesterId),
+          repo.findAcademicSubjectById(parsedMeta.subjectId),
+        ]);
+        if (!semester || !subject || semester.courseId !== parsedMeta.courseId || subject.courseId !== parsedMeta.courseId || subject.semesterId !== semester.id) {
+          sendError(res, 400, 'VALIDATION_ERROR', 'The selected semester and subject do not belong to the selected course.');
+          return;
+        }
+      } else if (parsedMeta.semesterId || parsedMeta.subjectId || parsedMeta.materialType) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Semester, subject, and material type can only be set for Subject Material documents.');
+        return;
+      }
       if (parsedMeta.documentType === 'Syllabus' && req.user!.role !== 'ADMIN') {
         sendError(res, 403, 'FORBIDDEN', 'Only Admin can upload official syllabus PDFs.');
         return;
@@ -343,6 +367,9 @@ documentsRouter.post(
           description: parsedMeta.description,
           documentType: parsedMeta.documentType,
           courseId: parsedMeta.courseId,
+          semesterId: parsedMeta.semesterId ?? null,
+          subjectId: parsedMeta.subjectId ?? null,
+          materialType: parsedMeta.materialType ?? null,
           sourceType: 'PDF',
           submittedBy: req.user!.id,
           approvalStatus: 'PENDING',
