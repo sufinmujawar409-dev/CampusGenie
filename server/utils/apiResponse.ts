@@ -43,4 +43,4 @@ export class AppError extends Error {
 export const REFUSAL_MESSAGE =
   'Sorry, mai CampusGenie hu aur mai sirf campus se related sawalo ke jawab deta hu, jaise handbook, syllabus, exams aur events. College ke baare me kuch puchna hai?';
 
-export const MISSING_DOC_MESSAGE = 'Ye mujhe college documents me nahi mila.';
+export const MISSING_DOC_MESSAGE = 'I could not find this specific information in the approved college documents available to me.';
