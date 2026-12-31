@@ -275,8 +275,11 @@ export const uploadDocumentHeadersSchema = z
       .max(1000)
       .refine(noControlChars, 'Header must not contain control characters.')
       .default(''),
-    documentType: z.enum(['Handbook', 'Syllabus', 'Exam Notice', 'Calendar', 'Announcement', 'Other']),
+    documentType: z.enum(['Handbook', 'Syllabus', 'Subject Material', 'Exam Notice', 'Calendar', 'Announcement', 'Other']),
     courseId: z.string().trim().min(2).max(120).optional().default('ALL'),
+    semesterId: z.string().trim().min(2).max(120).optional(),
+    subjectId: z.string().trim().min(2).max(120).optional(),
+    materialType: z.enum(['NOTES', 'PRACTICAL_MANUAL', 'QUESTION_BANK', 'ASSIGNMENT', 'TEXTBOOK_REFERENCE', 'SYLLABUS', 'OTHER']).optional(),
     fileName: z
       .string()
       .trim()
