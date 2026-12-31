@@ -1225,7 +1225,8 @@ documentsRouter.post(
       for (const prior of previousPublishedVersions) {
         await repo.updateSyllabusVersion(prior.id, { status: 'ARCHIVED', archivedAt: now });
       }
-      const remainingPublishedVersions = await repo.listSyllabusVersions();
+      committed = true;
+      const remainingPublishedVersions = await repo.listSyllabusVersions().catch(() => []);
       for (const prior of previousPublishedVersions) {
         const sourceStillUsed = remainingPublishedVersions.some((candidate) =>
           candidate.status === 'PUBLISHED' &&
@@ -1246,10 +1247,9 @@ documentsRouter.post(
 
       // The semester's current-version pointer is now switched. Keep old subject rows
       // as archived history; students query only the new version from this point on.
-      committed = true;
       for (const subject of oldSubjects) {
         if ((subject.syllabusVersionId ?? null) !== version.id && subject.publicationStatus !== 'ARCHIVED') {
-          await repo.updateAcademicSubject(subject.id, { publicationStatus: 'ARCHIVED', updatedAt: now });
+          await repo.updateAcademicSubject(subject.id, { publicationStatus: 'ARCHIVED', updatedAt: now }).catch(() => undefined);
         }
       }
       try {
