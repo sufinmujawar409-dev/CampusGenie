@@ -1304,6 +1304,45 @@ documentsRouter.post(
   },
 );
 
+documentsRouter.post(
+  '/syllabus-versions/:versionId/reindex',
+  sensitiveActionLimiter,
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const repo = getRepository();
+      const version = (await repo.listSyllabusVersions()).find((item) => item.id === req.params.versionId);
+      if (!version || version.collegeId !== COLLEGE_ID) {
+        sendError(res, 404, 'NOT_FOUND', 'Syllabus version not found.');
+        return;
+      }
+      if (version.status !== 'PUBLISHED') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'Only a published syllabus version can be re-indexed.');
+        return;
+      }
+      const document = await repo.findDocumentById(version.documentId);
+      const sourceVersion = document?.versions.find((item) => item.versionId === version.documentVersionId);
+      if (!document || document.approvalStatus !== 'APPROVED' || !sourceVersion || sourceVersion.approvalStatus !== 'APPROVED') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'The published syllabus source PDF is not approved and available for indexing.');
+        return;
+      }
+      const indexing = await processApprovedDocument(document.id, sourceVersion.versionId);
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'SYLLABUS_RAG_REINDEXED',
+        targetType: 'ACADEMIC',
+        targetId: version.id,
+        summary: `Admin re-indexed the source PDF for published syllabus semester ${version.semesterNumber}.`,
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { indexing }, 'Published syllabus source PDF re-indexed successfully.');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
 // Admin-only view of semester-wise syllabus version history.
 documentsRouter.get(
   '/syllabus-versions',
