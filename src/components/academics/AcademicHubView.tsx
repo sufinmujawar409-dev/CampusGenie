@@ -35,6 +35,7 @@ import {
   UserRole,
 } from '../../types/campusgenie';
 import { apiClient, ApiError } from '../../utils/apiClient';
+import SyllabusImportPanel from './SyllabusImportPanel';
 
 interface AcademicHubViewProps {
   role: UserRole;
@@ -1546,6 +1547,8 @@ export function AcademicHubView({
                       </button>
                     </form>
                   )}
+
+                  {isAdmin && <SyllabusImportPanel course={selectedCourse} onNotify={onNotify} />}
 
                   {/* Semester Selector Pills */}
                   <div className="mt-4 flex flex-wrap gap-2">
