@@ -462,6 +462,34 @@ export function createApiClient(config: ApiClientConfig = {}) {
     configure,
     get: <T>(path: string, options?: RequestOptions) =>
       executeRequest<T>('GET', path, undefined, options),
+    downloadFile: async (path: string, options?: RequestOptions): Promise<Blob> => {
+      const safePath = assertSafeRelativePath(path);
+      const { headers, sentAuthToken, signal } = buildAuthHeaders(options);
+      headers.Accept = 'application/pdf';
+      let response: Response;
+      try {
+        response = await fetchFn(`${baseUrl}${safePath}`, {
+          method: 'GET',
+          headers,
+          signal,
+          credentials: 'omit',
+        });
+      } catch (err) {
+        if (err && typeof err === 'object' && 'name' in err && err.name === 'AbortError') {
+          throw new ApiError(0, 'ABORTED', 'Download was cancelled.');
+        }
+        throw new ApiError(0, 'NETWORK_ERROR', 'Could not download the official PDF.');
+      }
+      if (!response.ok) {
+        await parseResponse<never>(
+          response,
+          sentAuthToken,
+          options?.skipAuth,
+          options?.suppressUnauthorizedCallback,
+        );
+      }
+      return response.blob();
+    },
     post: <T>(path: string, body?: unknown, options?: RequestOptions) =>
       executeRequest<T>('POST', path, body, options),
     put: <T>(path: string, body?: unknown, options?: RequestOptions) =>
