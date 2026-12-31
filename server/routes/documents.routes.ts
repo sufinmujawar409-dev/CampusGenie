@@ -220,7 +220,7 @@ documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) 
 documentsRouter.post(
   '/upload',
   sensitiveActionLimiter,
-  requireRole('TEACHER'),
+  requireRole('TEACHER', 'ADMIN'),
   async (req: AuthenticatedRequest, res: Response, next) => {
     const repo = getRepository();
     let claimedChecksum: string | null = null;
@@ -386,7 +386,7 @@ documentsRouter.post(
 
       await recordAudit({
         actorUserId: req.user!.id,
-        actorRole: 'TEACHER',
+        actorRole: req.user!.role,
         action: 'DOCUMENT_UPLOADED_PENDING_ADMIN_REVIEW',
         targetType: 'DOCUMENT',
         targetId: docId,
