@@ -702,8 +702,8 @@ adminRouter.post(
           reviewedBy: req.user!.id,
           reviewedAt,
           promotedStorageKey: promoted.storageKey,
-          secondScannedAt: freshScan.checkedAt,
-          scanEngine: freshScan.engine,
+          secondScannedAt: null,
+            scanEngine: null,
         },
       );
 
@@ -910,8 +910,8 @@ adminRouter.post(
           versionNumber: maxVersionNum + 1,
           storageKey: restoredStorageKey,
           approvalStatus: 'PENDING',
-          scanStatus: 'PENDING_SCAN',
-          processingState: 'PENDING_SCAN',
+          scanStatus: 'NOT_REQUIRED',
+          processingState: 'PENDING_APPROVAL',
           scanEngine: null,
           scannedAt: null,
           secondScannedAt: null,
