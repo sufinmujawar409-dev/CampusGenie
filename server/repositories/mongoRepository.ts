@@ -68,6 +68,10 @@ interface DocumentMetaDoc {
   title: string;
   description: string;
   documentType: DocumentEntity['documentType'];
+  courseId?: string | null;
+  semesterId?: string | null;
+  subjectId?: string | null;
+  materialType?: DocumentEntity['materialType'];
   sourceType?: DocumentEntity['sourceType'];
   submittedBy: string;
   approvalStatus: DocumentApprovalStatus;
