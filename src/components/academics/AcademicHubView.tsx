@@ -546,6 +546,24 @@ export function AcademicHubView({
     }
   };
 
+  const downloadSyllabusPdf = async (documentId: string, subjectName: string) => {
+    try {
+      const blob = await apiClient.downloadFile(
+        `/documents/${encodeURIComponent(documentId)}/file`,
+      );
+      const objectUrl = window.URL.createObjectURL(blob);
+      const link = window.document.createElement('a');
+      link.href = objectUrl;
+      link.download = `${subjectName.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'official-syllabus'}.pdf`;
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err) {
+      handleApiError(err, 'Could not download the official syllabus PDF.');
+    }
+  };
+
   const handleSubjectStatus = async (
     sub: AcademicSubject,
     publicationStatus: AcademicPublicationStatus,
@@ -1731,6 +1749,19 @@ export function AcademicHubView({
                                   {sub.description && (
                                     <p className="text-[var(--ink)]/90">{sub.description}</p>
                                   )}
+                                  {(sub.lectureHours !== null && sub.lectureHours !== undefined) ||
+                                    (sub.practicalHours !== null && sub.practicalHours !== undefined) ||
+                                    (sub.tutorialHours !== null && sub.tutorialHours !== undefined) ? (
+                                    <p className="text-[11px] text-[var(--muted)]">
+                                      Hours — Lecture: {sub.lectureHours ?? '—'} · Practical: {sub.practicalHours ?? '—'} · Tutorial: {sub.tutorialHours ?? '—'}
+                                    </p>
+                                  ) : null}
+                                  {sub.objectives && sub.objectives.length > 0 && (
+                                    <div><p className="font-semibold text-[var(--ink)]">Course objectives</p><ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{sub.objectives.map((item, idx) => <li key={idx}>{item}</li>)}</ul></div>
+                                  )}
+                                  {sub.outcomes && sub.outcomes.length > 0 && (
+                                    <div><p className="font-semibold text-[var(--ink)]">Learning outcomes</p><ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{sub.outcomes.map((item, idx) => <li key={idx}>{item}</li>)}</ul></div>
+                                  )}
                                   {sub.units.length > 0 ? (
                                     <div className="space-y-1.5">
                                       {sub.units.map((u) => (
@@ -1741,6 +1772,7 @@ export function AcademicHubView({
                                           <p className="font-semibold text-[var(--ink)]">
                                             Unit {u.unitNumber}: {u.title}
                                           </p>
+                                          {u.description && <p className="mt-1 text-[var(--muted)]">{u.description}</p>}
                                           {u.chapters.length > 0 && (
                                             <ul className="mt-1 list-disc pl-4 text-[var(--muted)]">
                                               {u.chapters.map((ch, idx) => (
@@ -1748,6 +1780,7 @@ export function AcademicHubView({
                                               ))}
                                             </ul>
                                           )}
+                                          {u.sourcePages && u.sourcePages.length > 0 && <p className="mt-1 text-[10px] text-[var(--muted)]">PDF pages: {u.sourcePages.join(', ')}</p>}
                                         </div>
                                       ))}
                                     </div>
@@ -1756,12 +1789,22 @@ export function AcademicHubView({
                                       Detailed unit breakdown is not yet verified/added.
                                     </p>
                                   )}
+                                  {sub.practicals && sub.practicals.length > 0 && <div><p className="font-semibold text-[var(--ink)]">Practicals / Labs</p><ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{sub.practicals.map((item, idx) => <li key={idx}>{item}</li>)}</ul></div>}
+                                  {sub.assignments && sub.assignments.length > 0 && <div><p className="font-semibold text-[var(--ink)]">Assignments</p><ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{sub.assignments.map((item, idx) => <li key={idx}>{item}</li>)}</ul></div>}
+                                  {sub.assessment && sub.assessment.length > 0 && <div><p className="font-semibold text-[var(--ink)]">Assessment</p><ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{sub.assessment.map((item, idx) => <li key={idx}>{item}</li>)}</ul></div>}
+                                  {sub.textbooks && sub.textbooks.length > 0 && <div><p className="font-semibold text-[var(--ink)]">Textbooks</p><ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{sub.textbooks.map((item, idx) => <li key={idx}>{item}</li>)}</ul></div>}
+                                  {sub.references && sub.references.length > 0 && <div><p className="font-semibold text-[var(--ink)]">References</p><ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{sub.references.map((item, idx) => <li key={idx}>{item}</li>)}</ul></div>}
+                                  {sub.sourcePages && sub.sourcePages.length > 0 && <p className="text-[10px] text-[var(--muted)]">Subject source PDF pages: {sub.sourcePages.join(', ')}</p>}
                                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--muted)]">
                                     {sub.syllabusDocumentId && (
-                                      <span className="inline-flex items-center gap-1 font-medium text-[var(--ink)]">
-                                        <FileText className="h-3 w-3 text-[var(--teal)]" />
-                                        Linked Doc: {sub.syllabusDocumentId}
-                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => void downloadSyllabusPdf(sub.syllabusDocumentId!, sub.name)}
+                                        className="inline-flex items-center gap-1 rounded border border-[var(--line)] px-2.5 py-1.5 font-semibold text-[var(--teal)] hover:bg-[var(--surface)]"
+                                      >
+                                        <FileText className="h-3 w-3" />
+                                        Download Official Syllabus PDF
+                                      </button>
                                     )}
                                     {sub.sourceInfo && (
                                       <>
