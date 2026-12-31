@@ -1316,7 +1316,7 @@ export function KnowledgeCenterView({
                   <button type="button" onClick={() => void saveSyllabusCorrections()} disabled={syllabusReviewBusy || !syllabusEditDraft} className="cg-btn cg-btn-outline px-4 py-2 text-xs font-semibold disabled:opacity-50">
                     Save Corrections
                   </button>
-                  <button type="button" onClick={() => void requestSyllabusCorrection() disabled={syllabusReviewBusy || !syllabusCorrectionReason.trim()} className="cg-btn cg-btn-outline px-4 py-2 text-xs font-semibold disabled:opacity-50">
+                  <button type="button" onClick={() => void requestSyllabusCorrection()} disabled={syllabusReviewBusy || !syllabusCorrectionReason.trim()} className="cg-btn cg-btn-outline px-4 py-2 text-xs font-semibold disabled:opacity-50">
                     Mark Needs Correction
                   </button>
                   <button
