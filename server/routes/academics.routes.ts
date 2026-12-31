@@ -406,7 +406,9 @@ academicsRouter.get('/subjects/:id', async (req: AuthenticatedRequest, res: Resp
         semester.courseId !== course.id ||
         course.status !== 'ACTIVE' ||
         (req.user!.role === 'STUDENT' &&
-          (semester.publicationStatus !== 'APPROVED' || subject.publicationStatus !== 'APPROVED'))
+          (semester.publicationStatus !== 'APPROVED' ||
+            subject.publicationStatus !== 'APPROVED' ||
+            (semester.currentSyllabusVersionId && subject.syllabusVersionId !== semester.currentSyllabusVersionId)))
       ) {
         sendError(res, 404, 'NOT_FOUND', 'Subject not found.');
         return;
