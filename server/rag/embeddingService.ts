@@ -97,7 +97,7 @@ export class GeminiEmbeddingService implements EmbeddingService {
     if (!trimmed) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Query text is required for embedding lookup.');
     }
-    const normalizedQuery = trimmed.replace(/\\s+/g, ' ');
+    const normalizedQuery = trimmed.replace(/\s+/g, ' ');
     const cacheKey = createHash('sha256')
       .update(`${this.model}: ${this.proposedDimensions}: ${normalizedQuery}`)
       .digest('hex');
