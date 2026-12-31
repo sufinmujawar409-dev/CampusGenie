@@ -939,6 +939,7 @@ documentsRouter.patch(
       const updated = await repo.updateSyllabusVersion(existing.id, {
         semester: correctedSemester,
         status: 'PENDING_REVIEW',
+        correctionReason: null,
       });
       await recordAudit({
         actorUserId: req.user!.id,
@@ -977,7 +978,7 @@ documentsRouter.post(
         sendError(res, 409, 'VALIDATION_ERROR', 'A published or archived syllabus version cannot be sent for correction.');
         return;
       }
-      const updated = await repo.updateSyllabusVersion(existing.id, { status: 'NEEDS_CORRECTION' });
+      const updated = await repo.updateSyllabusVersion(existing.id, { status: 'NEEDS_CORRECTION', correctionReason: reason });
       await recordAudit({
         actorUserId: req.user!.id,
         actorRole: 'ADMIN',
