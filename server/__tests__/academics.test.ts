@@ -9,7 +9,7 @@ import { configureStorageForTest } from '../repositories';
 import { configureObjectStorageForTest } from '../storage';
 import type { ObjectStorageAdapter } from '../rag/contracts';
 import { MemoryRepository } from '../repositories/memoryRepository';
-import { COLLEGE_ID, UserEntity } from '../types/domain';
+import { COLLEGE_ID, DocumentEntity, UserEntity } from '../types/domain';
 import { AppError } from '../utils/apiResponse';
 import { hashPassword, signAccessToken } from '../utils/security';
 
@@ -371,6 +371,75 @@ async function main() {
     );
     assert.equal(sub1Res.status, 201);
     const createdSubjectId = sub1Res.json?.data.subject.id;
+
+    // Approved subject PDFs are listed only for the matching published subject.
+    const subjectMaterialNow = new Date().toISOString();
+    const makeSubjectMaterial = (id: string, approvalStatus: 'APPROVED' | 'PENDING'): DocumentEntity => {
+      const versionId = `ver-${id}`;
+      return {
+        id,
+        collegeId: COLLEGE_ID,
+        title: id === 'doc-subject-material-approved' ? 'Java Notes' : 'Java Question Bank Pending',
+        description: 'Subject-linked learning PDF test record.',
+        documentType: 'Subject Material',
+        courseId: bca.id,
+        semesterId: sem1.id,
+        subjectId: createdSubjectId,
+        materialType: id === 'doc-subject-material-approved' ? 'NOTES' : 'QUESTION_BANK',
+        sourceType: 'PDF',
+        submittedBy: admin.user.id,
+        approvalStatus,
+        processingState: approvalStatus === 'APPROVED' ? 'INDEXED' : 'PENDING_APPROVAL',
+        currentVersionId: versionId,
+        versions: [{
+          versionId,
+          versionNumber: 1,
+          fileName: `${id}.pdf`,
+          mimeType: 'application/pdf',
+          fileSizeBytes: 1024,
+          checksumSha256: null,
+          storageKey: `test-private/${id}.pdf`,
+          submittedBy: admin.user.id,
+          approvalStatus,
+          scanStatus: 'NOT_SCANNED_PREVIEW',
+          processingState: approvalStatus === 'APPROVED' ? 'INDEXED' : 'PENDING_APPROVAL',
+          reviewedBy: approvalStatus === 'APPROVED' ? admin.user.id : null,
+          reviewedAt: approvalStatus === 'APPROVED' ? subjectMaterialNow : null,
+          rejectionReason: null,
+          isCurrentApproved: approvalStatus === 'APPROVED',
+          createdAt: subjectMaterialNow,
+        }],
+        createdAt: subjectMaterialNow,
+        updatedAt: subjectMaterialNow,
+      };
+    };
+    await repo.createDocument(makeSubjectMaterial('doc-subject-material-approved', 'APPROVED'));
+    await repo.createDocument(makeSubjectMaterial('doc-subject-material-pending', 'PENDING'));
+    const studentSubjectMaterials = await api(
+      baseUrl, 'GET', `/documents/subjects/${createdSubjectId}/materials`, student.token,
+    );
+    assert.equal(studentSubjectMaterials.status, 200);
+    assert.deepEqual(
+      studentSubjectMaterials.json?.data.documents.map((doc: { id: string }) => doc.id),
+      ['doc-subject-material-approved'],
+      'Students must see only Admin-approved PDFs attached to their published subject',
+    );
+    const adminSubjectMaterials = await api(
+      baseUrl, 'GET', `/documents/subjects/${createdSubjectId}/materials`, admin.token,
+    );
+    assert.equal(adminSubjectMaterials.status, 200);
+    assert.equal(adminSubjectMaterials.json?.data.documents.length, 2, 'Admin can inspect approved and pending subject PDFs');
+    const foreignSubjectMaterials = await api(
+      baseUrl, 'GET', `/documents/subjects/${createdSubjectId}/materials`, bcomSubjectStudent.token,
+    );
+    assert.equal(foreignSubjectMaterials.status, 404, 'Students cannot list another course subject materials');
+    assert.equal(
+      (await api(baseUrl, 'GET', '/documents/doc-subject-material-approved/file', bcomSubjectStudent.token)).status,
+      404,
+      'Students cannot download subject PDFs from another course',
+    );
+    console.log('  OK [7A]: Subject PDFs are approval-gated and isolated by registered course.');
+
     const legacySubject = await repo.findAcademicSubjectById(createdSubjectId);
     assert.ok(legacySubject, 'Expected the created legacy subject to exist');
     await repo.createAcademicSubject({
