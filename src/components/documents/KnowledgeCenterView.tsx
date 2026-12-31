@@ -63,6 +63,15 @@ export function KnowledgeCenterView({
   const [courseId, setCourseId] = useState('ALL');
   const [coursesLoading, setCoursesLoading] = useState(false);
   const [syllabusCourseId, setSyllabusCourseId] = useState('');
+  const [subjectUploadSemesterId, setSubjectUploadSemesterId] = useState('');
+  const [subjectUploadSubjectId, setSubjectUploadSubjectId] = useState('');
+  const [subjectUploadMaterialType, setSubjectUploadMaterialType] = useState<'NOTES' | 'PRACTICAL_MANUAL' | 'QUESTION_BANK' | 'ASSIGNMENT' | 'TEXTBOOK_REFERENCE' | 'SYLLABUS' | 'OTHER'>('NOTES');
+  const [subjectUploadSemesters, setSubjectUploadSemesters] = useState<Array<{ id: string; name: string }>>([]);
+  const [subjectUploadSubjects, setSubjectUploadSubjects] = useState<Array<{ id: string; name: string; code?: string | null }>>([]);
+  const [subjectUploadBusy, setSubjectUploadBusy] = useState(false);
+  const [subjectUploadFeedback, setSubjectUploadFeedback] = useState<string | null>(null);
+  const subjectPdfInputRef = useRef<HTMLInputElement | null>(null);
+
   const [syllabusBusy, setSyllabusBusy] = useState(false);
   const [syllabusResults, setSyllabusResults] = useState<Array<{ fileName: string; documentId?: string; pageCount?: number; warnings?: string[]; semesters?: Array<{ semesterNumber: number; semesterName: string | null; versionNumber: number; status: string; subjects: Array<{ name: string; code: string | null; sourcePages: number[]; units: Array<{ unitNumber: number; title: string }> }> }>; error?: string }>>([]);
   const syllabusInputRef = useRef<HTMLInputElement | null>(null);
@@ -114,6 +123,49 @@ export function KnowledgeCenterView({
       .finally(() => { if (active) setCoursesLoading(false); });
     return () => { active = false; };
   }, [isAuthenticated, isTeacherOrAdmin, role]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isAdmin || !syllabusCourseId) { setSubjectUploadSemesters([]); setSubjectUploadSemesterId(''); setSubjectUploadSubjects([]); setSubjectUploadSubjectId(''); return; }
+    let active = true;
+    apiClient.get<{ semesters: Array<{ id: string; name: string }> }>(`/academics/courses/${encodeURIComponent(syllabusCourseId)}/semesters`)
+      .then((result) => { if (active) { setSubjectUploadSemesters(result.semesters ?? []); setSubjectUploadSemesterId(''); setSubjectUploadSubjects([]); setSubjectUploadSubjectId(''); } })
+      .catch(() => { if (active) setSubjectUploadSemesters([]); });
+    return () => { active = false; };
+  }, [isAuthenticated, isAdmin, syllabusCourseId]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !isAdmin || !syllabusCourseId || !subjectUploadSemesterId) { setSubjectUploadSubjects([]); setSubjectUploadSubjectId(''); return; }
+    let active = true;
+    apiClient.get<{ subjects: Array<{ id: string; name: string; code?: string | null }> }>(`/academics/courses/${encodeURIComponent(syllabusCourseId)}/semesters/${encodeURIComponent(subjectUploadSemesterId)}/subjects`)
+      .then((result) => { if (active) { setSubjectUploadSubjects(result.subjects ?? []); setSubjectUploadSubjectId(''); } })
+      .catch(() => { if (active) setSubjectUploadSubjects([]); });
+    return () => { active = false; };
+  }, [isAuthenticated, isAdmin, syllabusCourseId, subjectUploadSemesterId]);
+
+  const uploadSubjectMaterials = async (files: File[]) => {
+    if (subjectUploadBusy || !syllabusCourseId || !subjectUploadSemesterId || !subjectUploadSubjectId || !files.length) return;
+    setSubjectUploadBusy(true); setSubjectUploadFeedback(null);
+    const outcomes: string[] = [];
+    try {
+      for (const file of files) {
+        try {
+          const checked = await validatePdfLocally(file);
+          if (!checked.valid) throw new Error(checked.reason || 'Invalid PDF.');
+          const uploaded = await apiClient.uploadBinary<{ document: DocumentRecord }>('/documents/upload', file, { headers: {
+            'X-Doc-Title': file.name.replace(/\\.[^/.]+$/, ''),
+            'X-Doc-Description': `Subject resource: ${subjectUploadMaterialType}`,
+            'X-Doc-Type': 'Subject Material', 'X-Doc-Course-Id': syllabusCourseId,
+            'X-Doc-Semester-Id': subjectUploadSemesterId, 'X-Doc-Subject-Id': subjectUploadSubjectId,
+            'X-Doc-Material-Type': subjectUploadMaterialType, 'X-Doc-File-Name': file.name,
+          } });
+          if (uploaded.document) onAddDocument(uploaded.document);
+          outcomes.push(`${file.name}: uploaded; awaiting Admin approval`);
+        } catch (error) { outcomes.push(`${file.name}: ${error instanceof ApiError ? error.message : error instanceof Error ? error.message : 'Upload failed'}`); }
+      }
+      setSubjectUploadFeedback(outcomes.join(' · '));
+      onNotify(`Subject PDF upload finished: ${outcomes.filter((item) => item.includes('awaiting Admin approval')).length} of ${files.length} uploaded.`);
+    } finally { setSubjectUploadBusy(false); }
+  };
 
   useEffect(() => {
     if (!isAuthenticated || !isAdmin || activeTab !== 'syllabus' || !syllabusCourseId) {
@@ -1170,6 +1222,33 @@ export function KnowledgeCenterView({
       {/* ADMIN: AI SYLLABUS MANAGEMENT */}
       {activeTab === 'syllabus' && isAdmin && (
         <div className="space-y-4">
+          <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)]">
+            <h2 className="font-display text-lg font-semibold text-[var(--ink)]">Subject Learning Materials</h2>
+            <p className="mt-1 text-xs text-[var(--muted)]">Upload multiple PDFs for one subject. Every file has its own approval record; students see approved files only.</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-semibold text-[var(--ink-secondary)]">Semester
+                <select value={subjectUploadSemesterId} onChange={(event) => setSubjectUploadSemesterId(event.target.value)} className="cg-input mt-1 h-10 w-full px-3 text-xs" disabled={!syllabusCourseId || subjectUploadBusy}>
+                  <option value="">Choose semester</option>{subjectUploadSemesters.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-[var(--ink-secondary)]">Subject
+                <select value={subjectUploadSubjectId} onChange={(event) => setSubjectUploadSubjectId(event.target.value)} className="cg-input mt-1 h-10 w-full px-3 text-xs" disabled={!subjectUploadSemesterId || subjectUploadBusy}>
+                  <option value="">Choose subject</option>{subjectUploadSubjects.map((item) => <option key={item.id} value={item.id}>{item.name}{item.code ? ` — ${item.code}` : ''}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-[var(--ink-secondary)]">Document Type
+                <select value={subjectUploadMaterialType} onChange={(event) => setSubjectUploadMaterialType(event.target.value as typeof subjectUploadMaterialType)} className="cg-input mt-1 h-10 w-full px-3 text-xs">
+                  <option value="NOTES">Notes</option><option value="PRACTICAL_MANUAL">Practical Manual</option><option value="QUESTION_BANK">Question Bank</option><option value="ASSIGNMENT">Assignment</option><option value="TEXTBOOK_REFERENCE">Textbook / Reference</option><option value="SYLLABUS">Subject Syllabus</option><option value="OTHER">Other</option>
+                </select>
+              </label>
+              <div className="flex items-end">
+                <input ref={subjectPdfInputRef} type="file" accept=".pdf,application/pdf" multiple className="hidden" onChange={(event) => { const files = Array.from(event.target.files ?? []); if (files.length) void uploadSubjectMaterials(files); event.target.value = ''; }} />
+                <button type="button" onClick={() => subjectPdfInputRef.current?.click()} disabled={!syllabusCourseId || !subjectUploadSemesterId || !subjectUploadSubjectId || subjectUploadBusy} className="cg-btn cg-btn-solid h-10 w-full px-4 text-xs font-semibold disabled:opacity-50">{subjectUploadBusy ? 'Uploading PDFs…' : 'Choose subject PDF(s)'}</button>
+              </div>
+            </div>
+            {subjectUploadFeedback && <p className="mt-3 rounded-lg border border-[var(--line)] bg-[var(--surface-subtle)] p-3 text-xs text-[var(--ink-secondary)]">{subjectUploadFeedback}</p>}
+          </section>
+
           <section className="rounded-[var(--radius-card)] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[var(--shadow-sm)]">
             <h2 className="font-display text-xl font-semibold text-[var(--ink)]">AI Syllabus Management</h2>
             <p className="mt-1 text-xs text-[var(--muted)]">
