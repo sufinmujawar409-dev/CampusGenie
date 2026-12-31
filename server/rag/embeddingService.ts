@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { getGeminiClient } from '../ai/geminiClient';
 import { env } from '../config/env';
 import { AppError } from '../utils/apiResponse';
@@ -7,6 +8,13 @@ export class GeminiEmbeddingService implements EmbeddingService {
   readonly model = env.rag.embeddingModel;
   readonly proposedDimensions = env.rag.embeddingDimensions;
   verifiedDimensions: number | null = env.rag.embeddingDimensions;
+
+  // Short-lived, process-local query embedding cache. The query itself is never
+  // retained as a cache key; only a one-way digest and its vector are kept.
+  private readonly queryCache = new Map<string, { vector: number[]; expiresAt: number }>();
+  private readonly pendingQueries = new Map<string, Promise<{ model: string; dimensions: number; vector: number[] }>>();
+  private readonly queryCacheTtlMs = 5 * 60 * 1000;
+  private readonly queryCacheMaxEntries = 256;
 
   isConfigured(): boolean {
     return Boolean(env.geminiApiKeyConfigured);
@@ -89,16 +97,56 @@ export class GeminiEmbeddingService implements EmbeddingService {
     if (!trimmed) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Query text is required for embedding lookup.');
     }
-    const res = await this.embedDocuments([trimmed]);
-    const vector = res.vectors[0];
-    if (!vector || vector.length !== res.dimensions) {
-      throw new AppError(502, 'AI_UNAVAILABLE', 'Failed to embed search query.');
+    const normalizedQuery = trimmed.replace(/\\s+/g, ' ');
+    const cacheKey = createHash('sha256')
+      .update(`${this.model}: ${this.proposedDimensions}: ${normalizedQuery}`)
+      .digest('hex');
+    const now = Date.now();
+    const cached = this.queryCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      // Refresh insertion order for LRU eviction and avoid sharing mutable arrays.
+      this.queryCache.delete(cacheKey);
+      this.queryCache.set(cacheKey, cached);
+      return {
+        model: this.model,
+        dimensions: cached.vector.length,
+        vector: [...cached.vector],
+      };
     }
-    return {
-      model: res.model,
-      dimensions: res.dimensions,
-      vector,
-    };
+    if (cached) this.queryCache.delete(cacheKey);
+
+    const pending = this.pendingQueries.get(cacheKey);
+    if (pending) {
+      const result = await pending;
+      return { ...result, vector: [...result.vector] };
+    }
+
+    const request = (async () => {
+      const res = await this.embedDocuments([normalizedQuery]);
+      const vector = res.vectors[0];
+      if (!vector || vector.length !== res.dimensions) {
+        throw new AppError(502, 'AI_UNAVAILABLE', 'Failed to embed search query.');
+      }
+
+      // Bound memory and keep entries short-lived; cache only successful vectors.
+      while (this.queryCache.size >= this.queryCacheMaxEntries) {
+        const oldestKey = this.queryCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.queryCache.delete(oldestKey);
+      }
+      this.queryCache.set(cacheKey, {
+        vector: [...vector],
+        expiresAt: Date.now() + this.queryCacheTtlMs,
+      });
+      return { model: res.model, dimensions: res.dimensions, vector };
+    })();
+    this.pendingQueries.set(cacheKey, request);
+    try {
+      const result = await request;
+      return { ...result, vector: [...result.vector] };
+    } finally {
+      this.pendingQueries.delete(cacheKey);
+    }
   }
 }
 
