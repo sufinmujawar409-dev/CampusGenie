@@ -215,7 +215,7 @@ export async function ensureIndexes(db: Db): Promise<IndexSummary[]> {
           key: { collegeId: 1, courseId: 1, semesterId: 1, nameNormalized: 1 },
           name: 'uniq_academic_subjects_course_sem_name_active',
           unique: true,
-          partialFilterExpression: { publicationStatus: { $ne: 'ARCHIVED' } },
+          partialFilterExpression: { publicationStatus: { $in: ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'] } },
         },
         {
           key: { collegeId: 1, courseId: 1, semesterId: 1, publicationStatus: 1 },
