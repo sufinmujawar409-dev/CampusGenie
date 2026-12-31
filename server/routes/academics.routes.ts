@@ -211,7 +211,14 @@ academicsRouter.get(
 
       const semesters = await repo.listAcademicSemestersByCourse(
         course.id,
-        req.user!.role === 'STUDENT' ? { publicationStatus: 'APPROVED' } : undefined,
+        req.user!.role === 'STUDENT'
+          ? {
+              publicationStatus: 'APPROVED',
+              ...(semester.currentSyllabusVersionId
+                ? { syllabusVersionId: semester.currentSyllabusVersionId }
+                : {}),
+            }
+          : undefined,
       );
       sendSuccess(res, { course, semesters }, 'Semesters retrieved');
     } catch (err) {
