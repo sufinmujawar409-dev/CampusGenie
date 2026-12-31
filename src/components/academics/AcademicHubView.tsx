@@ -16,7 +16,7 @@ import {
   ShieldCheck,
   XCircle,
 } from 'lucide-react';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AcademicCourse,
   AcademicCourseStatus,
@@ -35,6 +35,7 @@ import {
   UserRole,
 } from '../../types/campusgenie';
 import { apiClient, ApiError } from '../../utils/apiClient';
+import { validatePdfLocally } from '../../utils/pdfValidation';
 import SyllabusImportPanel from './SyllabusImportPanel';
 
 interface AcademicHubViewProps {
@@ -181,6 +182,11 @@ export function AcademicHubView({
   const [expandedSubjectId, setExpandedSubjectId] = useState<string | null>(null);
   const [subjectMaterials, setSubjectMaterials] = useState<DocumentRecord[]>([]);
   const [subjectMaterialsLoading, setSubjectMaterialsLoading] = useState(false);
+  const [materialUploadType, setMaterialUploadType] = useState<'NOTES' | 'PRACTICAL_MANUAL' | 'QUESTION_BANK' | 'ASSIGNMENT' | 'TEXTBOOK_REFERENCE' | 'SYLLABUS' | 'OTHER'>('NOTES');
+  const [materialUploadFile, setMaterialUploadFile] = useState<File | null>(null);
+  const [materialUploadBusy, setMaterialUploadBusy] = useState(false);
+  const [materialUploadFeedback, setMaterialUploadFeedback] = useState<string | null>(null);
+  const materialUploadInputRef = useRef<HTMLInputElement | null>(null);
 
   // Student registration picker state
   const [editingProfile, setEditingProfile] = useState(false);
@@ -412,6 +418,32 @@ export function AcademicHubView({
   }, [editingProfile, regCourseId, isAuthenticated]);
 
   const selectedCourse = courses.find((c) => c.id === selectedCourseId) ?? null;
+  const submitSubjectMaterial = async (subject: AcademicSubject) => {
+    if (!materialUploadFile || materialUploadBusy || !selectedCourseId || !selectedSemesterId) return;
+    setMaterialUploadBusy(true);
+    setMaterialUploadFeedback(null);
+    try {
+      const validation = await validatePdfLocally(materialUploadFile);
+      if (!validation.valid) throw new Error(validation.reason || 'Please choose a valid PDF file.');
+      await apiClient.uploadBinary('/documents/upload', materialUploadFile, { headers: {
+        'X-Doc-Title': materialUploadFile.name.replace(/\\.pdf$/i, ''),
+        'X-Doc-Description': `Subject resource: ${materialUploadType}`,
+        'X-Doc-Type': 'Subject Material', 'X-Doc-Course-Id': selectedCourseId,
+        'X-Doc-Semester-Id': selectedSemesterId, 'X-Doc-Subject-Id': subject.id,
+        'X-Doc-Material-Type': materialUploadType, 'X-Doc-File-Name': materialUploadFile.name,
+      }});
+      setMaterialUploadFeedback('PDF submitted. It will appear to students after Admin approval.');
+      setMaterialUploadFile(null);
+      if (materialUploadInputRef.current) materialUploadInputRef.current.value = '';
+      const refreshed = await apiClient.get<{ documents: DocumentRecord[] }>(`/documents/subjects/${encodeURIComponent(subject.id)}/materials`);
+      setSubjectMaterials(refreshed.documents ?? []);
+      onNotify('Subject PDF submitted for Admin approval.');
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : error instanceof Error ? error.message : 'PDF upload failed.';
+      setMaterialUploadFeedback(message);
+      onNotify(message);
+    } finally { setMaterialUploadBusy(false); }
+  };
   const selectedSemester = semesters.find((s) => s.id === selectedSemesterId) ?? null;
 
   const handleSaveProfile = async (e: FormEvent) => {
@@ -1866,6 +1898,16 @@ export function AcademicHubView({
                                       <p className="font-semibold text-[var(--ink)]">Subject Learning Materials</p>
                                       <span className="text-[10px] text-[var(--muted)]">Admin-approved PDFs</span>
                                     </div>
+                                    {isTeacher && (
+                                      <form onSubmit={(event) => { event.preventDefault(); void submitSubjectMaterial(sub); }} className="mb-3 grid gap-2 rounded-[7px] border border-dashed border-[var(--line)] p-3 sm:grid-cols-[1fr_1fr_auto]">
+                                        <select value={materialUploadType} onChange={(event) => setMaterialUploadType(event.target.value as typeof materialUploadType)} className="h-9 rounded border border-[var(--line)] bg-[var(--surface)] px-2 text-xs text-[var(--ink)]">
+                                          <option value="NOTES">Notes</option><option value="PRACTICAL_MANUAL">Practical Manual</option><option value="QUESTION_BANK">Question Bank</option><option value="ASSIGNMENT">Assignment</option><option value="TEXTBOOK_REFERENCE">Textbook / Reference</option><option value="SYLLABUS">Subject Syllabus</option><option value="OTHER">Other</option>
+                                        </select>
+                                        <input ref={materialUploadInputRef} type="file" accept="application/pdf,.pdf" onChange={(event) => setMaterialUploadFile(event.target.files?.[0] ?? null)} className="min-w-0 text-[11px] text-[var(--muted)]" />
+                                        <button type="submit" disabled={!materialUploadFile || materialUploadBusy} className="cg-btn cg-btn-solid h-9 px-3 text-xs font-semibold disabled:opacity-50">{materialUploadBusy ? 'Submitting…' : 'Save / Submit'}</button>
+                                        {materialUploadFeedback && <p className="sm:col-span-3 text-[11px] text-[var(--muted)]">{materialUploadFeedback}</p>}
+                                      </form>
+                                    )}
                                     {subjectMaterialsLoading ? (
                                       <p className="text-[11px] text-[var(--muted)]">Loading subject PDFs…</p>
                                     ) : subjectMaterials.length === 0 ? (
@@ -1889,27 +1931,17 @@ export function AcademicHubView({
                                                 <div className="min-w-0">
                                                   <p className="break-words font-medium text-[var(--ink)]">{material.title}</p>
                                                   <p className="text-[10px] text-[var(--muted)]">
-                                                    {kindLabels[material.materialType ?? 'OTHER'] ?? 'Learning Material'}
+                                                    {kindLabels[material.materialType ?? 'OTHER'] ?? 'Learning Material'} · {material.approvalStatus === 'APPROVED' ? 'Approved' : 'Pending Admin approval'}
                                                     {material.currentVersionNumber ? ` · v${material.currentVersionNumber}` : ''}
                                                   </p>
                                                 </div>
                                               </div>
-                                              <div className="flex shrink-0 gap-1.5">
-                                                <button
-                                                  type="button"
-                                                  onClick={() => void viewSubjectMaterialPdf(material.id, material.title)}
-                                                  className="cg-btn cg-btn-ghost h-7 px-2.5 text-[10px] font-semibold"
-                                                >
-                                                  View PDF
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  onClick={() => void downloadSubjectMaterialPdf(material.id, material.title)}
-                                                  className="cg-btn cg-btn-ghost h-7 px-2.5 text-[10px] font-semibold"
-                                                >
-                                                  Download
-                                                </button>
-                                              </div>
+                                              {material.approvalStatus === 'APPROVED' && (
+                                                <div className="flex shrink-0 gap-1.5">
+                                                  <button type="button" onClick={() => void viewSubjectMaterialPdf(material.id, material.title)} className="cg-btn cg-btn-ghost h-7 px-2.5 text-[10px] font-semibold">View PDF</button>
+                                                  <button type="button" onClick={() => void downloadSubjectMaterialPdf(material.id, material.title)} className="cg-btn cg-btn-ghost h-7 px-2.5 text-[10px] font-semibold">Download</button>
+                                                </div>
+                                              )}
                                             </div>
                                           );
                                         })}
