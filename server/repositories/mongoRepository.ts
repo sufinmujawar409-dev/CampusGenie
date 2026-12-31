@@ -1024,7 +1024,6 @@ export class MongoRepository implements CampusGenieRepository {
         documentId,
         approvalLockToken: lockToken,
         approvalStatus: 'PENDING',
-        scanStatus: 'CLEAN',
       },
       {
         $set: {
