@@ -573,6 +573,25 @@ export function AcademicHubView({
     }
   };
 
+  const viewSubjectMaterialPdf = async (documentId: string, title: string) => {
+    const viewer = window.open('', '_blank');
+    if (!viewer) {
+      onNotify('Please allow pop-ups to open the PDF viewer.');
+      return;
+    }
+    viewer.opener = null;
+    try {
+      const blob = await apiClient.downloadFile(`/documents/${encodeURIComponent(documentId)}/file`);
+      const objectUrl = window.URL.createObjectURL(blob);
+      viewer.document.title = title;
+      viewer.location.href = objectUrl;
+      window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (err) {
+      viewer.close();
+      handleApiError(err, 'Could not open this subject PDF.');
+    }
+  };
+
   const downloadSubjectMaterialPdf = async (documentId: string, title: string) => {
     try {
       const blob = await apiClient.downloadFile(`/documents/${encodeURIComponent(documentId)}/file`);
@@ -1872,13 +1891,22 @@ export function AcademicHubView({
                                                   </p>
                                                 </div>
                                               </div>
-                                              <button
-                                                type="button"
-                                                onClick={() => void downloadSubjectMaterialPdf(material.id, material.title)}
-                                                className="cg-btn cg-btn-ghost h-7 px-2.5 text-[10px] font-semibold"
-                                              >
-                                                Download PDF
-                                              </button>
+                                              <div className="flex shrink-0 gap-1.5">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => void viewSubjectMaterialPdf(material.id, material.title)}
+                                                  className="cg-btn cg-btn-ghost h-7 px-2.5 text-[10px] font-semibold"
+                                                >
+                                                  View PDF
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => void downloadSubjectMaterialPdf(material.id, material.title)}
+                                                  className="cg-btn cg-btn-ghost h-7 px-2.5 text-[10px] font-semibold"
+                                                >
+                                                  Download
+                                                </button>
+                                              </div>
                                             </div>
                                           );
                                         })}
