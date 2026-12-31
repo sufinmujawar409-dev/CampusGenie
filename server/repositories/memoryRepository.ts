@@ -1307,14 +1307,15 @@ export class MemoryRepository implements CampusGenieRepository {
   // Academic Hub — Semesters
   async listAcademicSemestersByCourse(
     courseId: string,
-    filters?: { publicationStatus?: AcademicPublicationStatus },
+    filters?: { publicationStatus?: AcademicPublicationStatus; syllabusVersionId?: string | null },
   ): Promise<AcademicSemesterEntity[]> {
     return Array.from(this.academicSemesters.values())
       .filter(
         (s) =>
           s.collegeId === COLLEGE_ID &&
           s.courseId === courseId &&
-          (!filters?.publicationStatus || s.publicationStatus === filters.publicationStatus),
+          (!filters?.publicationStatus || s.publicationStatus === filters.publicationStatus) &&
+          (filters?.syllabusVersionId === undefined || (s.syllabusVersionId ?? null) === filters.syllabusVersionId),
       )
       .sort((a, b) => a.semesterNumber - b.semesterNumber || b.academicYear.localeCompare(a.academicYear))
       .map((s) => ({ ...s, sourceInfo: s.sourceInfo ? { ...s.sourceInfo } : null }));
