@@ -201,7 +201,7 @@ function createTimeoutController(externalSignal?: AbortSignal): {
 }
 
 function getRetrievalTopK(question: string): number {
-  const asksForOverview = /\\b(everything|all about|full details|complete details|summari[sz]e|overview|contents of|what is in|explain this (pdf|document|handbook)|tell me about (this|the) (pdf|document|handbook))\\b/i.test(question);
+  const asksForOverview = /\b(everything|all about|full details|complete details|summari[sz]e|overview|contents of|what is in|explain this (pdf|document|handbook)|tell me about (this|the) (pdf|document|handbook))\b/i.test(question);
   return asksForOverview ? Math.max(env.rag.topK, 20) : env.rag.topK;
 }
 
