@@ -693,7 +693,6 @@ export class MemoryRepository implements CampusGenieRepository {
 
     if (
       ver.approvalStatus !== 'PENDING' ||
-      ver.scanStatus !== 'CLEAN' ||
       ver.isCurrentApproved ||
       (ver.processingState && ver.processingState !== 'PENDING_APPROVAL')
     ) {
