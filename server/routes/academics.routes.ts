@@ -373,7 +373,12 @@ academicsRouter.get(
       const subjects = await repo.listAcademicSubjectsBySemester(
         course.id,
         semester.id,
-        req.user!.role === 'STUDENT' ? { publicationStatus: 'APPROVED' } : undefined,
+        req.user!.role === 'STUDENT'
+          ? {
+              publicationStatus: 'APPROVED',
+              syllabusVersionId: semester.currentSyllabusVersionId ?? null,
+            }
+          : undefined,
       );
       sendSuccess(res, { course, semester, subjects }, 'Subjects retrieved');
     } catch (err) {
@@ -408,7 +413,7 @@ academicsRouter.get('/subjects/:id', async (req: AuthenticatedRequest, res: Resp
         (req.user!.role === 'STUDENT' &&
           (semester.publicationStatus !== 'APPROVED' ||
             subject.publicationStatus !== 'APPROVED' ||
-            (semester.currentSyllabusVersionId && subject.syllabusVersionId !== semester.currentSyllabusVersionId)))
+            (subject.syllabusVersionId ?? null) !== (semester.currentSyllabusVersionId ?? null)))
       ) {
         sendError(res, 404, 'NOT_FOUND', 'Subject not found.');
         return;
