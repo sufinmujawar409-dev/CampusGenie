@@ -46,6 +46,13 @@ async function run() {
   assert.equal(rows.length, 2);
   assert.equal(rows.filter((row) => row.publicationStatus === 'APPROVED').length, 1);
   assert.equal(rows.filter((row) => row.publicationStatus === 'PENDING').length, 1);
+  const currentVersionRows = await repo.listAcademicSubjectsBySemester(
+    base.courseId,
+    base.semesterId,
+    { syllabusVersionId: 'syllabus-version-new' },
+  );
+  assert.equal(currentVersionRows.length, 1);
+  assert.equal(currentVersionRows[0].id, 'subject-new');
 
   console.log('Syllabus subject version-isolation tests passed.');
 }
