@@ -316,8 +316,11 @@ documentsRouter.post(
         materialType: req.headers['x-doc-material-type'],
       });
       if (parsedMeta.documentType === 'Subject Material') {
-        if (req.user!.role !== 'ADMIN') {
-          sendError(res, 403, 'FORBIDDEN', 'Only Admin can upload subject learning PDFs.');
+        // Teachers may submit subject learning PDFs only for courses explicitly assigned by Admin.
+        // All teacher submissions remain PENDING until an Admin approves them.
+        if (req.user!.role === 'TEACHER' &&
+            !(req.user!.assignedCourseIds ?? []).includes(parsedMeta.courseId)) {
+          sendError(res, 403, 'FORBIDDEN', 'You can upload subject PDFs only for courses assigned by Admin.');
           return;
         }
         if (!parsedMeta.semesterId || !parsedMeta.subjectId || !parsedMeta.materialType || parsedMeta.courseId === 'ALL') {
