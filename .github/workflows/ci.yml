@@ -5,9 +5,11 @@ on:
     branches:
       - master
       - competition-ready-course-access
+      - feature/ai-syllabus-import
   pull_request:
     branches:
       - master
+      - competition-ready-course-access
 
 jobs:
   validate:
@@ -26,5 +28,7 @@ jobs:
         run: npm run lint
       - name: Security and authentication tests
         run: npm run test:security
+      - name: Syllabus extraction and version tests
+        run: npm run test:syllabus-schema && npm run test:syllabus-versions && npm run test:syllabus-subject-archive
       - name: Production build
         run: npm run build
