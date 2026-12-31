@@ -1225,6 +1225,24 @@ documentsRouter.post(
       for (const prior of previousPublishedVersions) {
         await repo.updateSyllabusVersion(prior.id, { status: 'ARCHIVED', archivedAt: now });
       }
+      const remainingPublishedVersions = await repo.listSyllabusVersions();
+      for (const prior of previousPublishedVersions) {
+        const sourceStillUsed = remainingPublishedVersions.some((candidate) =>
+          candidate.status === 'PUBLISHED' &&
+          candidate.id !== prior.id &&
+          candidate.documentId === prior.documentId &&
+          candidate.documentVersionId === prior.documentVersionId,
+        );
+        const isReplacementSource = prior.documentId === document.id && prior.documentVersionId === sourceVersion.versionId;
+        if (!sourceStillUsed && !isReplacementSource) {
+          await repo.deactivateDocumentChunks({
+            documentId: prior.documentId,
+            versionId: prior.documentVersionId,
+            state: 'RETIRED',
+            updatedAt: now,
+          });
+        }
+      }
 
       // The semester's current-version pointer is now switched. Keep old subject rows
       // as archived history; students query only the new version from this point on.
