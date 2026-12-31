@@ -477,6 +477,7 @@ export interface SyllabusVersionEntity {
   semesterNumber: number;
   versionNumber: number;
   status: SyllabusVersionStatus;
+  correctionReason?: string | null;
   sourceLanguage: SyllabusExtractionDraft['sourceLanguage'];
   semester: SyllabusSemesterDraft;
   createdBy: string;
