@@ -73,7 +73,7 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 - Archived subject rows remain available as history. Subject uniqueness is scoped to a syllabus version, allowing old and replacement records to coexist while the current-version pointer controls student visibility. The legacy MongoDB unique index is replaced with a partial unique index.
 - Generic document approval and generic RAG re-indexing remain blocked for Syllabus PDFs to prevent bypassing the dedicated workflow.
 - Student Academic Hub displays published syllabus objectives, outcomes, hours, unit descriptions/chapters, practicals, assignments, assessment, textbooks, references, and source page numbers when present. It also provides an authenticated download of the original approved PDF. RAG continues to index the original approved PDF/page chunks; the retrieval layer now applies published-semester page visibility filtering. Structured semester snapshots are not separately embedded.
-- Build and tests must be run before treating this implementation as verified. No local build/test execution has been completed in this work session.
+- GitHub Actions validation passed on commit `9fc224243373c80a3fba8c99faf16abf474d9b58`: TypeScript check, security/authentication tests, syllabus extraction schema tests, syllabus version repository tests, syllabus subject version-isolation tests, syllabus RAG page-visibility tests, and production build. These checks ran in GitHub's Node.js 22 environment; no local Windows build was run in this session.
 
 ## Acceptance criteria
 1. Uploading a semester PDF creates a pending version for that semester only.
@@ -90,12 +90,12 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 
 ## Delivery stages
 1. Inspect and map current academic/document/storage/RAG architecture. (Completed)
-2. Implement persistence contracts and processing service with tests. (Implemented; tests not yet executed)
+2. Implement persistence contracts and processing service with tests. (Implemented; targeted tests passed in GitHub Actions)
 3. Implement Admin Syllabus Management upload and version-history UI. (Implemented)
-4. Implement explicit Admin review, correction, and semester publish workflow. (Implemented; requires test verification)
-5. Implement Student structured syllabus + original PDF display. (Implemented; requires test verification)
+4. Implement explicit Admin review, correction, and semester publish workflow. (Implemented; TypeScript, security, and syllabus tests passed)
+5. Implement Student structured syllabus + original PDF display. (Implemented; TypeScript, security, and syllabus tests passed)
 6. Integrate current published syllabus snapshots with RAG retrieval and page citations. (Published-page visibility filter implemented; structured snapshot embedding remains future work)
-7. Run lint, build, security tests, and targeted syllabus tests. (CI workflow updated; latest run pending)
+7. Run lint, build, security tests, and targeted syllabus tests. (Passed in GitHub Actions on commit `9fc224243373c80a3fba8c99faf16abf474d9b58`)
 
 ## Important implementation guard
 Do not merge this branch into master or deploy it without explicit user approval. Do not replace existing academic data until the new extracted version has passed validation and is ready to publish.
