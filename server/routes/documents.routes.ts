@@ -1044,26 +1044,8 @@ documentsRouter.post(
       const semesters = await repo.listAcademicSemestersByCourse(course.id);
       oldSemester = semesters.find((item) => item.semesterNumber === version.semesterNumber && item.publicationStatus === 'APPROVED') ?? null;
       if (oldSemester) {
+        // Keep the current semester untouched while replacement records are staged.
         semesterId = oldSemester.id;
-        const updated = await repo.updateAcademicSemester(oldSemester.id, {
-          name: draft.semesterName?.trim() || oldSemester.name,
-          academicYear: draft.academicYear.trim(),
-          syllabusScheme: draft.syllabusScheme.trim(),
-          publicationStatus: 'PENDING',
-          verificationStatus: 'VERIFIED_OFFICIAL',
-          sourceInfo: {
-            sourceTitle: document.title,
-            officialUrl: null,
-            retrievalDate: now.slice(0, 10),
-            syllabusScheme: draft.syllabusScheme.trim(),
-            academicYear: draft.academicYear.trim(),
-            notes: `Imported from ${sourceVersion.fileName}; syllabus version ${version.versionNumber}.`,
-          },
-          reviewedBy: null,
-          reviewedAt: null,
-          updatedAt: now,
-        });
-        if (!updated) throw new AppError(409, 'VALIDATION_ERROR', 'The current Academic Hub semester could not be prepared for replacement.');
       } else {
         const semester: AcademicSemesterEntity = {
           id: `sem-${crypto.randomUUID()}`,
@@ -1096,11 +1078,6 @@ documentsRouter.post(
       }
 
       oldSubjects.push(...await repo.listAcademicSubjectsBySemester(course.id, semesterId!));
-      for (const subject of oldSubjects) {
-        if (subject.publicationStatus !== 'ARCHIVED') {
-          await repo.updateAcademicSubject(subject.id, { publicationStatus: 'ARCHIVED', updatedAt: now });
-        }
-      }
 
       for (const subject of draft.subjects) {
         const code = subject.code?.trim() || null;
@@ -1144,6 +1121,7 @@ documentsRouter.post(
           textbooks: subject.textbooks,
           references: subject.references,
           sourcePages: subject.sourcePages,
+          syllabusVersionId: version.id,
           syllabusDocumentId: document.id,
           publicationStatus: 'PENDING',
           verificationStatus: 'VERIFIED_OFFICIAL',
@@ -1206,7 +1184,20 @@ documentsRouter.post(
         if (!updated) throw new AppError(503, 'SERVER_ERROR', 'A staged subject could not be activated.');
       }
       const publishedSemester = await repo.updateAcademicSemester(semesterId!, {
+        name: draft.semesterName?.trim() || oldSemester?.name || `Semester ${version.semesterNumber}`,
+        academicYear: draft.academicYear.trim(),
+        syllabusScheme: draft.syllabusScheme.trim(),
         publicationStatus: 'APPROVED',
+        currentSyllabusVersionId: version.id,
+        verificationStatus: 'VERIFIED_OFFICIAL',
+        sourceInfo: {
+          sourceTitle: document.title,
+          officialUrl: null,
+          retrievalDate: now.slice(0, 10),
+          syllabusScheme: draft.syllabusScheme.trim(),
+          academicYear: draft.academicYear.trim(),
+          notes: `Imported from ${sourceVersion.fileName}; syllabus version ${version.versionNumber}.`,
+        },
         reviewedBy: req.user!.id,
         reviewedAt: now,
         updatedAt: now,
@@ -1228,13 +1219,14 @@ documentsRouter.post(
         await repo.updateSyllabusVersion(prior.id, { status: 'ARCHIVED', archivedAt: now });
       }
 
-      // Retire the replaced subject rows only after all new records are active.
+      // The semester's current-version pointer is now switched. Keep old subject rows
+      // as archived history; students query only the new version from this point on.
+      committed = true;
       for (const subject of oldSubjects) {
-        if (subject.publicationStatus === 'APPROVED') {
+        if ((subject.syllabusVersionId ?? null) !== version.id && subject.publicationStatus !== 'ARCHIVED') {
           await repo.updateAcademicSubject(subject.id, { publicationStatus: 'ARCHIVED', updatedAt: now });
         }
       }
-      committed = true;
       try {
         await processApprovedDocument(document.id, sourceVersion.versionId);
       } catch (indexError) {
@@ -1293,6 +1285,7 @@ documentsRouter.post(
             publicationStatus: oldSemester.publicationStatus,
             verificationStatus: oldSemester.verificationStatus,
             sourceInfo: oldSemester.sourceInfo,
+            currentSyllabusVersionId: oldSemester.currentSyllabusVersionId ?? null,
             reviewedBy: oldSemester.reviewedBy,
             reviewedAt: oldSemester.reviewedAt,
             updatedAt: rollbackAt,
