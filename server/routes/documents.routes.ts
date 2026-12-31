@@ -16,6 +16,7 @@ import { recordAudit } from '../utils/helpers';
 import { toPublicDocument } from '../utils/security';
 import { generateChatReply } from '../ai/chatService';
 import { extractSyllabusFromTextPages } from '../academics/syllabusAiExtractor';
+import { validateSyllabusExtraction } from '../academics/syllabusSchema';
 import { pdfExtractor } from '../rag/pdfExtractor';
 import {
   classifyLegacyDocumentSchema,
@@ -859,6 +860,134 @@ documentsRouter.post(
         'Syllabus extraction saved as pending semester version(s). Existing published syllabus remains unchanged.',
         201,
       );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// Admin review endpoints: retrieve and safely correct one semester draft before publication.
+documentsRouter.get(
+  '/syllabus-versions/:versionId',
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const versions = await getRepository().listSyllabusVersions();
+      const version = versions.find((item) => item.id === req.params.versionId);
+      if (!version || version.collegeId !== COLLEGE_ID) {
+        sendError(res, 404, 'NOT_FOUND', 'Syllabus version not found.');
+        return;
+      }
+      const [course, document] = await Promise.all([
+        getRepository().findAcademicCourseById(version.courseId),
+        getRepository().findDocumentById(version.documentId),
+      ]);
+      if (!course || !document || document.collegeId !== COLLEGE_ID) {
+        sendError(res, 404, 'NOT_FOUND', 'The course or source PDF for this syllabus version no longer exists.');
+        return;
+      }
+      const sourceVersion = document.versions.find((item) => item.versionId === version.documentVersionId);
+      sendSuccess(res, {
+        version,
+        course: { id: course.id, code: course.code, name: course.name },
+        source: sourceVersion ? {
+          documentId: document.id,
+          title: document.title,
+          fileName: sourceVersion.fileName,
+          versionNumber: sourceVersion.versionNumber,
+          pageCount: sourceVersion.pageCount ?? null,
+        } : null,
+      }, 'Syllabus review details retrieved.');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+documentsRouter.patch(
+  '/syllabus-versions/:versionId',
+  sensitiveActionLimiter,
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const repo = getRepository();
+      const existing = (await repo.listSyllabusVersions()).find((item) => item.id === req.params.versionId);
+      if (!existing) {
+        sendError(res, 404, 'NOT_FOUND', 'Syllabus version not found.');
+        return;
+      }
+      if (existing.status !== 'PENDING_REVIEW' && existing.status !== 'NEEDS_CORRECTION') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'Only unpublished syllabus drafts can be edited.');
+        return;
+      }
+      const document = await repo.findDocumentById(existing.documentId);
+      const sourceVersion = document?.versions.find((item) => item.versionId === existing.documentVersionId);
+      if (!document || document.collegeId !== COLLEGE_ID || !sourceVersion || sourceVersion.mimeType !== 'application/pdf') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'The original source PDF version is unavailable.');
+        return;
+      }
+      const parsed = validateSyllabusExtraction({
+        sourceLanguage: existing.sourceLanguage,
+        semesters: [req.body?.semester],
+        warnings: [],
+      }, Math.max(1, sourceVersion.pageCount ?? 10000));
+      const correctedSemester = parsed.semesters[0];
+      if (!correctedSemester || correctedSemester.semesterNumber !== existing.semesterNumber || correctedSemester.subjects.length === 0) {
+        sendError(res, 422, 'VALIDATION_ERROR', 'The edited semester must keep its semester number and contain at least one subject.');
+        return;
+      }
+      const updated = await repo.updateSyllabusVersion(existing.id, {
+        semester: correctedSemester,
+        status: 'PENDING_REVIEW',
+      });
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'SYLLABUS_DRAFT_CORRECTED',
+        targetType: 'ACADEMIC',
+        targetId: existing.id,
+        summary: `Admin corrected the extracted draft for course ${existing.courseId}, semester ${existing.semesterNumber}.`,
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { version: updated }, 'Syllabus draft corrections saved. It remains unpublished.');
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+documentsRouter.post(
+  '/syllabus-versions/:versionId/needs-correction',
+  sensitiveActionLimiter,
+  requireRole('ADMIN'),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+      if (!reason || reason.length > 1000) {
+        sendError(res, 400, 'VALIDATION_ERROR', 'Enter a correction reason (1–1000 characters).');
+        return;
+      }
+      const repo = getRepository();
+      const existing = (await repo.listSyllabusVersions()).find((item) => item.id === req.params.versionId);
+      if (!existing) {
+        sendError(res, 404, 'NOT_FOUND', 'Syllabus version not found.');
+        return;
+      }
+      if (existing.status === 'PUBLISHED' || existing.status === 'ARCHIVED') {
+        sendError(res, 409, 'VALIDATION_ERROR', 'A published or archived syllabus version cannot be sent for correction.');
+        return;
+      }
+      const updated = await repo.updateSyllabusVersion(existing.id, { status: 'NEEDS_CORRECTION' });
+      await recordAudit({
+        actorUserId: req.user!.id,
+        actorRole: 'ADMIN',
+        action: 'SYLLABUS_DRAFT_NEEDS_CORRECTION',
+        targetType: 'ACADEMIC',
+        targetId: existing.id,
+        summary: `Admin requested syllabus corrections: ${reason.slice(0, 300)}`,
+        requestId: req.requestId,
+      });
+      sendSuccess(res, { version: updated, correctionReason: reason }, 'Syllabus draft marked as needing correction. It remains unpublished.');
     } catch (err) {
       next(err);
     }
