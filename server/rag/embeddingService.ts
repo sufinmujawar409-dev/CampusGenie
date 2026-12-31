@@ -39,13 +39,47 @@ export class GeminiEmbeddingService implements EmbeddingService {
           parts: [{ text: text.trim() || ' ' }],
         }));
 
-        const res = await ai.models.embedContent({
-          model: this.model,
-          contents,
-          config: {
-            outputDimensionality: this.proposedDimensions,
-          },
-        });
+        // Gemini embedding requests can be throttled or briefly unavailable.
+        // Retry only transient provider/network failures; invalid requests and
+        // dimension mismatches still fail immediately.
+        let res: Awaited<ReturnType<typeof ai.models.embedContent>> | undefined;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            res = await ai.models.embedContent({
+              model: this.model,
+              contents,
+              config: {
+                outputDimensionality: this.proposedDimensions,
+              },
+            });
+            break;
+          } catch (error) {
+            const candidate = error as {
+              status?: unknown;
+              code?: unknown;
+              cause?: { code?: unknown } | null;
+            };
+            const status = Number(candidate?.status);
+            const code = String(candidate?.code ?? candidate?.cause?.code ?? '').toUpperCase();
+            const retryableStatus = status === 408 || status === 429 || (status >= 500 && status <= 599);
+            const retryableNetwork = [
+              'ECONNRESET',
+              'ETIMEDOUT',
+              'EAI_AGAIN',
+              'ECONNREFUSED',
+              'UND_ERR_CONNECT_TIMEOUT',
+              'UND_ERR_SOCKET',
+            ].includes(code);
+            if ((!retryableStatus && !retryableNetwork) || attempt === 2) {
+              throw error;
+            }
+            const delayMs = attempt === 0 ? 500 : 1200;
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+          }
+        }
+        if (!res) {
+          throw new AppError(502, 'AI_UNAVAILABLE', 'Gemini embedding service did not return a response.');
+        }
 
         if (!res || !Array.isArray(res.embeddings) || res.embeddings.length !== batch.length) {
           throw new AppError(
