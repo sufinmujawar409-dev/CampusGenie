@@ -283,7 +283,7 @@ export function KnowledgeCenterView({
 
   const publishSyllabusSemester = async () => {
     if (!syllabusReview) return;
-    const semester = syllabusReview.version.semester;
+    const semester = syllabusEditDraft ?? syllabusReview.version.semester;
     if (!semester.academicYear?.trim() || !semester.syllabusScheme?.trim() || semester.subjects.length === 0) {
       onNotify('This draft needs an academic year, syllabus scheme, and at least one subject before publishing.');
       return;
