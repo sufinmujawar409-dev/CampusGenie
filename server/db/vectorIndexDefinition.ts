@@ -66,6 +66,10 @@ export function buildDocumentChunksVectorIndexDefinition(
         },
         {
           type: 'filter',
+          path: 'courseId',
+        },
+        {
+          type: 'filter',
           path: 'sourceType',
         },
       ],
