@@ -371,6 +371,8 @@ async function main() {
     );
     assert.equal(sub1Res.status, 201);
     const createdSubjectId = sub1Res.json?.data.subject.id;
+    const bcomSubjectStudent = await makeUser(repo, 'usr-stu-bcom-subject', 'bcom-subject@kle.edu', 'STUDENT');
+    await repo.updateUser(bcomSubjectStudent.user.id, { registeredCourseId: bcom.id, updatedAt: new Date().toISOString() });
 
     // Approved subject PDFs are listed only for the matching published subject.
     const subjectMaterialNow = new Date().toISOString();
@@ -459,8 +461,6 @@ async function main() {
       200,
       'Student can read an approved subject in their registered course',
     );
-    const bcomSubjectStudent = await makeUser(repo, 'usr-stu-bcom-subject', 'bcom-subject@kle.edu', 'STUDENT');
-    await repo.updateUser(bcomSubjectStudent.user.id, { registeredCourseId: bcom.id, updatedAt: new Date().toISOString() });
     assert.equal(
       (await api(baseUrl, 'GET', `/academics/subjects/${createdSubjectId}`, bcomSubjectStudent.token)).status,
       404,
