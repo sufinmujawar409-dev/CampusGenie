@@ -371,6 +371,20 @@ async function main() {
     );
     assert.equal(sub1Res.status, 201);
     const createdSubjectId = sub1Res.json?.data.subject.id;
+    const legacySubject = await repo.findAcademicSubjectById(createdSubjectId);
+    assert.ok(legacySubject, 'Expected the created legacy subject to exist');
+    await repo.createAcademicSubject({
+      ...legacySubject,
+      id: 'sub-imported-version-hidden',
+      name: 'Imported Version Subject',
+      nameNormalized: 'imported version subject',
+      syllabusVersionId: 'syllabus-v2',
+    });
+    assert.equal(
+      (await api(baseUrl, 'GET', '/academics/subjects/sub-imported-version-hidden', student.token)).status,
+      404,
+      'A staged syllabus-version subject must remain hidden until its semester current-version pointer switches',
+    );
     assert.equal(
       (await api(baseUrl, 'GET', `/academics/subjects/${createdSubjectId}`, student.token)).status,
       200,
