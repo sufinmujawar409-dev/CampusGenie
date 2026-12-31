@@ -182,6 +182,9 @@ export interface DocumentRecord {
   description?: string;
   documentType: string;
   courseId?: string | null;
+  semesterId?: string | null;
+  subjectId?: string | null;
+  materialType?: 'NOTES' | 'PRACTICAL_MANUAL' | 'QUESTION_BANK' | 'ASSIGNMENT' | 'TEXTBOOK_REFERENCE' | 'SYLLABUS' | 'OTHER' | null;
   sourceType?: 'PDF' | 'MANUAL';
   collection?: 'OFFICIAL' | 'STUDENT_PRIVATE_NOTE';
   submittedBy: string;
