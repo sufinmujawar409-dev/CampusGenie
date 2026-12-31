@@ -558,9 +558,11 @@ adminRouter.post(
       }
 
       // PDF approval is an explicit Admin review decision. No malware scan is performed.
+      const allowedPendingStates =
+        doc.sourceType === 'PDF' ? ['PENDING_APPROVAL', 'PENDING_SCAN'] : ['PENDING_APPROVAL'];
       if (
         currentVersion.processingState &&
-        currentVersion.processingState !== 'PENDING_APPROVAL'
+        !allowedPendingStates.includes(currentVersion.processingState)
       ) {
         sendError(
           res,
