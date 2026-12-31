@@ -1,12 +1,48 @@
 import { env } from '../config/env';
 import { getRepository } from '../repositories';
 import { getObjectStorage } from '../storage';
-import { CitationRef, DocumentEntity } from '../types/domain';
+import { CitationRef, DocumentEntity, SyllabusVersionEntity } from '../types/domain';
 import { AppError } from '../utils/apiResponse';
 import { chunker } from './chunker';
 import { RagRetrievalOptions, RetrievedPassage, TextChunkDraft } from './contracts';
 import { embeddingService } from './embeddingService';
 import { pdfExtractor } from './pdfExtractor';
+
+
+/**
+ * Return only PDF pages that belong to currently published semester snapshots
+ * for this exact source document version. This keeps replaced semesters from
+ * leaking back into RAG when a combined PDF is shared by several semesters.
+ */
+export function getPublishedSyllabusPageSet(
+  versions: Array<Pick<SyllabusVersionEntity, 'documentId' | 'documentVersionId' | 'status' | 'semester'>>,
+  documentId: string,
+  documentVersionId: string,
+): Set<number> {
+  const pages = new Set<number>();
+  for (const version of versions) {
+    if (
+      version.documentId !== documentId ||
+      version.documentVersionId !== documentVersionId ||
+      version.status !== 'PUBLISHED'
+    ) continue;
+
+    for (const page of version.semester.sourcePages ?? []) {
+      if (Number.isInteger(page) && page > 0) pages.add(page);
+    }
+    for (const subject of version.semester.subjects ?? []) {
+      for (const page of subject.sourcePages ?? []) {
+        if (Number.isInteger(page) && page > 0) pages.add(page);
+      }
+      for (const unit of subject.units ?? []) {
+        for (const page of unit.sourcePages ?? []) {
+          if (Number.isInteger(page) && page > 0) pages.add(page);
+        }
+      }
+    }
+  }
+  return pages;
+}
 
 export interface ProcessDocumentResult {
   status: 'indexed' | 'already_indexed';
@@ -246,6 +282,7 @@ export async function retrieveApprovedPassages(
 
   // Strictly verify parent document & version approval state before returning any passage.
   const docCache = new Map<string, DocumentEntity | null>();
+  const syllabusPageCache = new Map<string, Set<number>>();
   const verified: RetrievedPassage[] = [];
 
   for (const { chunk, score } of results) {
@@ -282,6 +319,22 @@ export async function retrieveApprovedPassages(
       (activeVer.verificationStatus && ineligibleVerification.has(activeVer.verificationStatus))
     ) {
       continue;
+    }
+
+    // Syllabus PDFs can contain several semesters. Only retain pages referenced
+    // by semester snapshots that are still PUBLISHED for this exact PDF version.
+    // Missing page metadata fails closed rather than exposing stale syllabus text.
+    if (parentDoc.documentType === 'Syllabus') {
+      const pageCacheKey = `${chunk.documentId}:${chunk.versionId}`;
+      if (!syllabusPageCache.has(pageCacheKey)) {
+        const syllabusVersions = await repo.listSyllabusVersions({ documentId: chunk.documentId });
+        syllabusPageCache.set(
+          pageCacheKey,
+          getPublishedSyllabusPageSet(syllabusVersions, chunk.documentId, chunk.versionId),
+        );
+      }
+      const allowedPages = syllabusPageCache.get(pageCacheKey)!;
+      if (chunk.pageNumber === null || !allowedPages.has(chunk.pageNumber)) continue;
     }
 
     const { embedding: _emb, ...chunkWithoutEmbedding } = chunk;
