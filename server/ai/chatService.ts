@@ -200,6 +200,11 @@ function createTimeoutController(externalSignal?: AbortSignal): {
   };
 }
 
+function getRetrievalTopK(question: string): number {
+  const asksForOverview = /\\b(everything|all about|full details|complete details|summari[sz]e|overview|contents of|what is in|explain this (pdf|document|handbook)|tell me about (this|the) (pdf|document|handbook))\\b/i.test(question);
+  return asksForOverview ? Math.max(env.rag.topK, 20) : env.rag.topK;
+}
+
 export async function generateChatReply(params: {
   role: UserRole;
   priorMessages: MessageEntity[];
@@ -212,7 +217,7 @@ export async function generateChatReply(params: {
   const modelConfig = await getRepository().getModelConfig();
   const model = resolveGenerationModel(modelConfig.chatModel);
   const retrieved = await retrieveApprovedPassages(params.userContent, {
-    topK: env.rag.topK,
+    topK: getRetrievalTopK(params.userContent),
     ...(params.role === 'STUDENT' ? { courseIds: [...(params.courseId ? [params.courseId] : []), 'ALL'] } : {}),
     ...(params.role === 'TEACHER' ? { courseIds: [...(params.assignedCourseIds ?? []), 'ALL'] } : {}),
   });
