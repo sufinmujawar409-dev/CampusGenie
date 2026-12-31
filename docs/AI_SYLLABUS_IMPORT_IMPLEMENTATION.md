@@ -15,6 +15,7 @@ Build an Admin-managed syllabus import workflow for CampusGenie, limited to KLE 
 - Students see both structured syllabus content and the original official PDF.
 - Preserve page-level source references for student citations and RAG.
 - Admin gets a dedicated Syllabus Management page with upload history, extraction state, pending review versions, published semesters, and version history.
+- Admin can attach multiple separate PDF learning resources to an existing subject: Notes, Practical Manual, Question Bank, Assignment, Textbook / Reference, Subject Syllabus, or Other. Each file is a separate document record with its own approval/indexing/version lifecycle.
 
 ## Admin workflow
 1. Open Admin → Syllabus Management.
@@ -33,7 +34,12 @@ Build an Admin-managed syllabus import workflow for CampusGenie, limited to KLE 
 - Academic Hub → registered course → semester.
 - Show structured subject details (units, outcomes, credits, hours, practicals, assessment, references when present).
 - Provide an Open/Download Original PDF action.
+- Show approved subject-linked learning PDFs (grouped by document type) inside the matching subject. Students must not see pending or rejected resources; each visible resource should open/download through authenticated document access.
+- RAG may use only approved/indexed subject resources and must cite the actual source PDF page.
 - RAG answers use only current published syllabus data and approved source documents. Cite the syllabus title/version and page number. Never fabricate page references.
+
+## Subject learning material data model
+Each subject resource is a separate `DocumentEntity` with `documentType: 'Subject Material'`, `courseId`, `semesterId`, `subjectId`, and a typed `materialType`. The upload API verifies that the selected subject belongs to the selected semester and course. Multiple PDFs can be attached to the same subject; no resource overwrites another. Existing private storage, checksum protection, approval lifecycle, and RAG indexing are reused.
 
 ## Version data model
 A separate semester-version record stores:
@@ -66,7 +72,10 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 - MongoDB and in-memory repositories support independent semester version history.
 - Admin can open a draft review panel, inspect extracted fields and source pages, edit semester academic year/scheme and subject name/code/credits, and save corrections.
 - Admin can mark a draft as `NEEDS_CORRECTION` with a reason.
-- Admin can explicitly publish one semester at a time. The publication route stages new canonical rows as PENDING, archives replaced subject rows, approves the source PDF through the existing document approval path, then activates the new semester and subjects.
+- Admin can explicitly publish one semester at a time.
+- Admin Syllabus Management includes a Subject Learning Materials uploader with course/semester/subject selectors, multi-file PDF upload, and document-type selection. Uploads are linked to the exact Academic Hub subject.
+- Subject resource upload metadata is validated server-side, including course/semester/subject relationship checks; Admin-uploaded resources use the existing Admin approval/indexing path.
+- An access-controlled API returns only approved subject resources to students and enforces the registered/assigned course plus current approved semester/subject version. The publication route stages new canonical rows as PENDING, archives replaced subject rows, approves the source PDF through the existing document approval path, then activates the new semester and subjects.
 - Replacement subjects are stored with their own syllabus-version ID. The semester's `currentSyllabusVersionId` pointer switches only after the replacement records and source PDF are ready, so students continue seeing the previous published syllabus while the replacement is staged. Failed publication attempts roll back the pointer/version state and keep the previous version active.
 - The original PDF is approved and sent through the existing RAG indexing pipeline after the structured semester is published. If indexing fails, the semester remains published and Admin can retry indexing from version history.
 - RAG retrieval now filters Syllabus PDF passages to page numbers referenced by currently `PUBLISHED` semester snapshots for that exact document version. Archived/replaced semester pages are excluded; missing page metadata fails closed. A combined PDF can therefore continue serving still-published semesters while hiding pages belonging only to replaced semesters.
@@ -76,6 +85,9 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 - GitHub Actions validation passed on commit `9fc224243373c80a3fba8c99faf16abf474d9b58`: TypeScript check, security/authentication tests, syllabus extraction schema tests, syllabus version repository tests, syllabus subject version-isolation tests, syllabus RAG page-visibility tests, and production build. These checks ran in GitHub's Node.js 22 environment; no local Windows build was run in this session.
 
 ## Acceptance criteria
+12. Admin can upload multiple independent PDFs to one existing subject and select a document type for each batch.
+13. Subject resource metadata cannot link a subject to a different course or semester.
+14. Students can retrieve only approved resources for their own current published subject; other courses and pending/rejected files remain hidden.
 1. Uploading a semester PDF creates a pending version for that semester only.
 2. Uploading several semester PDFs creates independent semester versions.
 3. A combined PDF can detect and separate semester sections without mixing subjects.
