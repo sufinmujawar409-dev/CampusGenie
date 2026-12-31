@@ -69,9 +69,10 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 - Admin can explicitly publish one semester at a time. The publication route stages new canonical rows as PENDING, archives replaced subject rows, approves the source PDF through the existing document approval path, then activates the new semester and subjects.
 - Replacement subjects are stored with their own syllabus-version ID. The semester's `currentSyllabusVersionId` pointer switches only after the replacement records and source PDF are ready, so students continue seeing the previous published syllabus while the replacement is staged. Failed publication attempts roll back the pointer/version state and keep the previous version active.
 - The original PDF is approved and sent through the existing RAG indexing pipeline after the structured semester is published. If indexing fails, the semester remains published and Admin can retry indexing from version history.
+- RAG retrieval now filters Syllabus PDF passages to page numbers referenced by currently `PUBLISHED` semester snapshots for that exact document version. Archived/replaced semester pages are excluded; missing page metadata fails closed. A combined PDF can therefore continue serving still-published semesters while hiding pages belonging only to replaced semesters.
 - Archived subject rows remain available as history. Subject uniqueness is scoped to a syllabus version, allowing old and replacement records to coexist while the current-version pointer controls student visibility. The legacy MongoDB unique index is replaced with a partial unique index.
 - Generic document approval and generic RAG re-indexing remain blocked for Syllabus PDFs to prevent bypassing the dedicated workflow.
-- Student Academic Hub now displays published syllabus objectives, outcomes, hours, unit descriptions/chapters, practicals, assignments, assessment, textbooks, references, and source page numbers when present. It also provides an authenticated download of the original approved PDF. RAG retrieval currently indexes approved source PDF/page chunks; structured semester snapshots are not separately embedded or filtered by current semester version yet. Combined PDFs with independently replaced semesters therefore need a later page-range-aware RAG indexing improvement to guarantee that old replaced sections cannot be retrieved.
+- Student Academic Hub displays published syllabus objectives, outcomes, hours, unit descriptions/chapters, practicals, assignments, assessment, textbooks, references, and source page numbers when present. It also provides an authenticated download of the original approved PDF. RAG continues to index the original approved PDF/page chunks; the retrieval layer now applies published-semester page visibility filtering. Structured semester snapshots are not separately embedded.
 - Build and tests must be run before treating this implementation as verified. No local build/test execution has been completed in this work session.
 
 ## Acceptance criteria
@@ -93,8 +94,8 @@ Alternative states: `NEEDS_CORRECTION`, `FAILED`, `ARCHIVED`. The current publis
 3. Implement Admin Syllabus Management upload and version-history UI. (Implemented)
 4. Implement explicit Admin review, correction, and semester publish workflow. (Implemented; requires test verification)
 5. Implement Student structured syllabus + original PDF display. (Implemented; requires test verification)
-6. Integrate current published syllabus snapshots with RAG retrieval and page citations. (PDF page indexing exists; structured snapshot retrieval remains future work)
-7. Run lint, build, security tests, and targeted syllabus tests. (Not yet executed)
+6. Integrate current published syllabus snapshots with RAG retrieval and page citations. (Published-page visibility filter implemented; structured snapshot embedding remains future work)
+7. Run lint, build, security tests, and targeted syllabus tests. (CI workflow updated; latest run pending)
 
 ## Important implementation guard
 Do not merge this branch into master or deploy it without explicit user approval. Do not replace existing academic data until the new extracted version has passed validation and is ready to publish.
