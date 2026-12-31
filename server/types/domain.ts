@@ -529,8 +529,10 @@ export interface AcademicSemesterEntity {
 export interface SubjectUnitEntity {
   unitNumber: number;
   title: string;
+  description?: string | null;
   chapters: string[];
   hours?: number | null;
+  sourcePages?: number[];
 }
 
 export interface AcademicSubjectEntity {
