@@ -1009,9 +1009,10 @@ documentsRouter.post(
     let semesterId: string | null = null;
     let sourceDocumentId: string | null = null;
     let sourceVersionId: string | null = null;
+    let version: SyllabusVersionEntity | null = null;
     let committed = false;
     try {
-      const version = (await repo.listSyllabusVersions()).find((item) => item.id === req.params.versionId);
+      version = (await repo.listSyllabusVersions()).find((item) => item.id === req.params.versionId) ?? null;
       if (!version || version.collegeId !== COLLEGE_ID) {
         sendError(res, 404, 'NOT_FOUND', 'Syllabus version not found.');
         return;
@@ -1290,12 +1291,14 @@ documentsRouter.post(
             updatedAt: rollbackAt,
           }).catch(() => undefined);
         }
-        await repo.updateSyllabusVersion(version.id, {
-          status: 'PENDING_REVIEW',
-          publishedBy: null,
-          publishedAt: null,
-          archivedAt: null,
-        }).catch(() => undefined);
+        if (version) {
+          await repo.updateSyllabusVersion(version.id, {
+            status: 'PENDING_REVIEW',
+            publishedBy: null,
+            publishedAt: null,
+            archivedAt: null,
+          }).catch(() => undefined);
+        }
         for (const prior of previousPublishedVersions) {
           await repo.updateSyllabusVersion(prior.id, {
             status: 'PUBLISHED',
