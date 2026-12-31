@@ -314,8 +314,10 @@ export interface AcademicSemester {
 export interface SubjectUnit {
   unitNumber: number;
   title: string;
+  description?: string | null;
   chapters: string[];
   hours?: number | null;
+  sourcePages?: number[];
 }
 
 export interface AcademicSubject {
@@ -329,6 +331,18 @@ export interface AcademicSubject {
   credits: number | null;
   classification: SubjectClassification;
   units: SubjectUnit[];
+  category?: string | null;
+  lectureHours?: number | null;
+  practicalHours?: number | null;
+  tutorialHours?: number | null;
+  objectives?: string[];
+  outcomes?: string[];
+  practicals?: string[];
+  assignments?: string[];
+  assessment?: string[];
+  textbooks?: string[];
+  references?: string[];
+  sourcePages?: number[];
   syllabusDocumentId: string | null;
   publicationStatus: AcademicPublicationStatus;
   verificationStatus: AcademicVerificationStatus;
