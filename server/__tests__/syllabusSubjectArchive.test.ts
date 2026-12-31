@@ -18,7 +18,8 @@ async function run() {
     classification: 'THEORY',
     units: [],
     syllabusDocumentId: 'document-old',
-    publicationStatus: 'ARCHIVED',
+    publicationStatus: 'APPROVED',
+    syllabusVersionId: 'syllabus-version-old',
     verificationStatus: 'VERIFIED_OFFICIAL',
     sourceInfo: null,
     submittedBy: 'admin-test',
@@ -35,6 +36,7 @@ async function run() {
     id: 'subject-new',
     syllabusDocumentId: 'document-new',
     publicationStatus: 'PENDING',
+    syllabusVersionId: 'syllabus-version-new',
     reviewedBy: null,
     reviewedAt: null,
   });
@@ -42,10 +44,10 @@ async function run() {
   assert.equal(replacement.id, 'subject-new');
   const rows = await repo.listAcademicSubjectsBySemester(base.courseId, base.semesterId);
   assert.equal(rows.length, 2);
-  assert.equal(rows.filter((row) => row.publicationStatus === 'ARCHIVED').length, 1);
+  assert.equal(rows.filter((row) => row.publicationStatus === 'APPROVED').length, 1);
   assert.equal(rows.filter((row) => row.publicationStatus === 'PENDING').length, 1);
 
-  console.log('Syllabus subject replacement tests passed.');
+  console.log('Syllabus subject version-isolation tests passed.');
 }
 
 void run();
