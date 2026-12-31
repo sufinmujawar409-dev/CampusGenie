@@ -1903,6 +1903,7 @@ export class MongoRepository implements CampusGenieRepository {
           semesterId: safePatch.semesterId ?? existing.semesterId,
           syllabusVersionId: safePatch.syllabusVersionId ?? existing.syllabusVersionId ?? null,
           codeNormalized: safePatch.codeNormalized,
+          publicationStatus: { $ne: 'ARCHIVED' },
         });
         if (dupCode) {
           throw new DuplicateResourceError(
