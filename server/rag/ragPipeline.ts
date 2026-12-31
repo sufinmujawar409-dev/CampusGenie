@@ -259,9 +259,10 @@ export async function retrieveApprovedPassages(
   const retrievalStartedAt = Date.now();
   let embeddingMs = 0;
   let vectorSearchMs = 0;
+  let queryEmbedding: Awaited<ReturnType<typeof embeddingService.embedQuery>>;
   try {
     const embeddingStartedAt = Date.now();
-    const queryEmbedding = await embeddingService.embedQuery(trimmed);
+    queryEmbedding = await embeddingService.embedQuery(trimmed);
     embeddingMs = Date.now() - embeddingStartedAt;
   } catch (err) {
     console.warn(
