@@ -178,6 +178,8 @@ export function AcademicHubView({
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
   const [selectedSemesterId, setSelectedSemesterId] = useState<string>('');
   const [expandedSubjectId, setExpandedSubjectId] = useState<string | null>(null);
+  const [subjectMaterials, setSubjectMaterials] = useState<DocumentRecord[]>([]);
+  const [subjectMaterialsLoading, setSubjectMaterialsLoading] = useState(false);
 
   // Student registration picker state
   const [editingProfile, setEditingProfile] = useState(false);
@@ -363,6 +365,31 @@ export function AcademicHubView({
   }, [isAuthenticated, selectedCourseId, selectedSemesterId]);
 
   useEffect(() => {
+    if (!isAuthenticated || !expandedSubjectId) {
+      setSubjectMaterials([]);
+      setSubjectMaterialsLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSubjectMaterials([]);
+    setSubjectMaterialsLoading(true);
+    apiClient
+      .get<{ documents: DocumentRecord[] }>(`/documents/subjects/${encodeURIComponent(expandedSubjectId)}/materials`)
+      .then((res) => {
+        if (!cancelled) setSubjectMaterials(res.documents ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setSubjectMaterials([]);
+      })
+      .finally(() => {
+        if (!cancelled) setSubjectMaterialsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, expandedSubjectId]);
+
+  useEffect(() => {
     if (!editingProfile || !regCourseId || !isAuthenticated) {
       setRegSemesters([]);
       return;
@@ -543,6 +570,22 @@ export function AcademicHubView({
       onNotify(`Subject "${res.subject.name}" created.`);
     } catch (err) {
       handleApiError(err, 'Could not create subject.');
+    }
+  };
+
+  const downloadSubjectMaterialPdf = async (documentId: string, title: string) => {
+    try {
+      const blob = await apiClient.downloadFile(`/documents/${encodeURIComponent(documentId)}/file`);
+      const objectUrl = window.URL.createObjectURL(blob);
+      const link = window.document.createElement('a');
+      link.href = objectUrl;
+      link.download = `${title.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'subject-material'}.pdf`;
+      window.document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err) {
+      handleApiError(err, 'Could not download this subject PDF.');
     }
   };
 
@@ -1796,6 +1839,53 @@ export function AcademicHubView({
                                   {sub.references && sub.references.length > 0 && <div><p className="font-semibold text-[var(--ink)]">References</p><ul className="mt-1 list-disc pl-4 text-[var(--muted)]">{sub.references.map((item, idx) => <li key={idx}>{item}</li>)}</ul></div>}
                                   {sub.sourcePages && sub.sourcePages.length > 0 && <p className="text-[10px] text-[var(--muted)]">Subject source PDF pages: {sub.sourcePages.join(', ')}</p>}
                                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-[var(--muted)]">
+                                  <div className="rounded-[8px] border border-[var(--line)] bg-[var(--surface)]/70 p-3">
+                                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                      <p className="font-semibold text-[var(--ink)]">Subject Learning Materials</p>
+                                      <span className="text-[10px] text-[var(--muted)]">Admin-approved PDFs</span>
+                                    </div>
+                                    {subjectMaterialsLoading ? (
+                                      <p className="text-[11px] text-[var(--muted)]">Loading subject PDFs…</p>
+                                    ) : subjectMaterials.length === 0 ? (
+                                      <p className="text-[11px] text-[var(--muted)]">No approved learning PDFs are available for this subject yet.</p>
+                                    ) : (
+                                      <div className="space-y-2">
+                                        {subjectMaterials.map((material) => {
+                                          const kindLabels: Record<string, string> = {
+                                            NOTES: 'Notes',
+                                            PRACTICAL_MANUAL: 'Practical Manual',
+                                            QUESTION_BANK: 'Question Bank',
+                                            ASSIGNMENT: 'Assignment',
+                                            TEXTBOOK_REFERENCE: 'Textbook / Reference',
+                                            SYLLABUS: 'Subject Syllabus',
+                                            OTHER: 'Other',
+                                          };
+                                          return (
+                                            <div key={material.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--line)] px-2.5 py-2">
+                                              <div className="flex min-w-0 items-start gap-2">
+                                                <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--teal)]" />
+                                                <div className="min-w-0">
+                                                  <p className="break-words font-medium text-[var(--ink)]">{material.title}</p>
+                                                  <p className="text-[10px] text-[var(--muted)]">
+                                                    {kindLabels[material.materialType ?? 'OTHER'] ?? 'Learning Material'}
+                                                    {material.currentVersionNumber ? ` · v${material.currentVersionNumber}` : ''}
+                                                  </p>
+                                                </div>
+                                              </div>
+                                              <button
+                                                type="button"
+                                                onClick={() => void downloadSubjectMaterialPdf(material.id, material.title)}
+                                                className="cg-btn cg-btn-ghost h-7 px-2.5 text-[10px] font-semibold"
+                                              >
+                                                Download PDF
+                                              </button>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+
                                     {sub.syllabusDocumentId && (
                                       <button
                                         type="button"
