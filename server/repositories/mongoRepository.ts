@@ -974,12 +974,11 @@ export class MongoRepository implements CampusGenieRepository {
         collegeId: COLLEGE_ID,
         documentId,
         approvalStatus: 'PENDING',
-        scanStatus: 'CLEAN',
         isCurrentApproved: false,
         $and: [
           {
             $or: [
-              { processingState: 'PENDING_APPROVAL' },
+              { processingState: { $in: ['PENDING_APPROVAL', 'PENDING_SCAN'] } },
               { processingState: { $exists: false } },
               { processingState: null as unknown as DocumentProcessingState },
             ],
@@ -1014,8 +1013,8 @@ export class MongoRepository implements CampusGenieRepository {
       reviewedBy: string;
       reviewedAt: string;
       promotedStorageKey: string;
-      secondScannedAt: string;
-      scanEngine: string;
+      secondScannedAt: string | null;
+      scanEngine: string | null;
     },
   ): Promise<DocumentEntity | null> {
     const targetUpdated = await this.col<DocumentVersionDoc>('documentVersions').findOneAndUpdate(
@@ -1025,7 +1024,6 @@ export class MongoRepository implements CampusGenieRepository {
         documentId,
         approvalLockToken: lockToken,
         approvalStatus: 'PENDING',
-        scanStatus: 'CLEAN',
       },
       {
         $set: {

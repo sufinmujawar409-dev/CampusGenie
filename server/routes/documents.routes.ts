@@ -5,7 +5,6 @@ import { AuthenticatedRequest, requireAuth, requireRole } from '../middleware/au
 import { sensitiveActionLimiter } from '../middleware/rateLimit';
 import { StoredObjectRef } from '../rag/contracts';
 import { getRepository } from '../repositories';
-import { malwareScanner } from '../security/clamavScanner';
 import { validatePdfBuffer } from '../security/pdfValidator';
 import { getObjectStorage } from '../storage';
 import { COLLEGE_ID } from '../types/domain';
@@ -221,7 +220,7 @@ documentsRouter.get('/', async (req: AuthenticatedRequest, res: Response, next) 
 documentsRouter.post(
   '/upload',
   sensitiveActionLimiter,
-  requireRole('TEACHER'),
+  requireRole('TEACHER', 'ADMIN'),
   async (req: AuthenticatedRequest, res: Response, next) => {
     const repo = getRepository();
     let claimedChecksum: string | null = null;
@@ -372,115 +371,26 @@ documentsRouter.post(
         );
       }
 
-      await repo.updateDocumentProcessingState(docId, versionId, {
-        processingState: 'SCANNING',
-        scanStatus: 'SCANNING',
-        updatedAt: new Date().toISOString(),
-      });
-
-      const scanRes = await malwareScanner.scanBuffer(pdfBuffer, {
-        fileLabel: parsedMeta.fileName,
-      });
-
-      if (scanRes.status === 'INFECTED') {
-        await storage.deleteObject(storedRef.storageKey).catch(() => undefined);
-        await repo.updateDocumentProcessingState(docId, versionId, {
-          processingState: 'BLOCKED',
-          scanStatus: 'INFECTED',
-          scanEngine: scanRes.engine,
-          scannedAt: scanRes.checkedAt,
-          lastErrorCode: 'FILE_NOT_ALLOWED',
-          updatedAt: scanRes.checkedAt,
-        });
-        await repo.reviewDocumentCurrentVersion(docId, {
-          approvalStatus: 'REJECTED',
-          reviewedBy: 'SYSTEM',
-          reviewedAt: scanRes.checkedAt,
-          rejectionReason: 'Blocked by upload malware scan.',
-          isCurrentApproved: false,
-        });
-        await recordAudit({
-          actorUserId: req.user!.id,
-          actorRole: 'TEACHER',
-          action: 'DOCUMENT_BLOCKED_INFECTED',
-          targetType: 'DOCUMENT',
-          targetId: docId,
-          summary:
-            'Upload ClamAV scan detected unsafe content; quarantined file deleted and version marked BLOCKED.',
-          requestId: req.requestId,
-        });
-        sendError(
-          res,
-          422,
-          'FILE_NOT_ALLOWED',
-          'Malware scan detected unsafe content; quarantined PDF was deleted and upload was blocked.',
-        );
-        return;
-      }
-
-      if (scanRes.status === 'CLEAN') {
-        const updated = await repo.updateDocumentProcessingState(docId, versionId, {
-          processingState: 'PENDING_APPROVAL',
-          scanStatus: 'CLEAN',
-          scanEngine: scanRes.engine,
-          scannedAt: scanRes.checkedAt,
-          lastErrorCode: null,
-          updatedAt: scanRes.checkedAt,
-        });
-        if (!updated) {
-          throw new AppError(503, 'SERVER_ERROR', 'Failed to finalize clean scan state.');
-        }
-
-        await recordAudit({
-          actorUserId: req.user!.id,
-          actorRole: 'TEACHER',
-          action: 'DOCUMENT_UPLOADED_AND_SCANNED_CLEAN',
-          targetType: 'DOCUMENT',
-          targetId: docId,
-          summary: `Uploaded PDF (${parsedMeta.documentType}, ${storedRef.sizeBytes} bytes) to private quarantine and verified CLEAN by ClamAV; awaiting Admin review.`,
-          requestId: req.requestId,
-        });
-
-        sendSuccess(
-          res,
-          {
-            document: toPublicDocument(updated),
-            uploadSummary: {
-              checksumSha256: validated.checksumSha256,
-              fileSizeBytes: storedRef.sizeBytes,
-              quarantined: true,
-              scanStatus: 'CLEAN',
-              processingState: 'PENDING_APPROVAL',
-              readyForApproval: true,
-              scannerConfigured: true,
-            },
-          },
-          'PDF uploaded to private quarantine, scanned CLEAN, and queued for Admin approval.',
-          201,
-        );
-        return;
-      }
-
+      const reviewedAt = new Date().toISOString();
       const updated = await repo.updateDocumentProcessingState(docId, versionId, {
-        processingState: 'PENDING_SCAN',
-        scanStatus: 'SCAN_FAILED',
-        scanEngine: scanRes.engine,
-        scannedAt: scanRes.checkedAt,
-        lastErrorCode: 'FILE_SCAN_FAILED',
-        updatedAt: scanRes.checkedAt,
+        processingState: 'PENDING_APPROVAL',
+        scanStatus: 'NOT_REQUIRED',
+        scanEngine: null,
+        scannedAt: null,
+        lastErrorCode: null,
+        updatedAt: reviewedAt,
       });
       if (!updated) {
-        throw new AppError(503, 'SERVER_ERROR', 'Failed to record scan-failed state.');
+        throw new AppError(503, 'SERVER_ERROR', 'Failed to finalize PDF upload state.');
       }
 
       await recordAudit({
         actorUserId: req.user!.id,
-        actorRole: 'TEACHER',
-        action: 'DOCUMENT_UPLOAD_SCAN_FAILED',
+        actorRole: req.user!.role,
+        action: 'DOCUMENT_UPLOADED_PENDING_ADMIN_REVIEW',
         targetType: 'DOCUMENT',
         targetId: docId,
-        summary:
-          'Uploaded PDF stored in private quarantine; ClamAV scan failed or is unconfigured, so Admin approval remains blocked.',
+        summary: `Uploaded PDF (${parsedMeta.documentType}, ${storedRef.sizeBytes} bytes) to private quarantine; no malware scan was performed and Admin review is required.`,
         requestId: req.requestId,
       });
 
@@ -492,14 +402,14 @@ documentsRouter.post(
             checksumSha256: validated.checksumSha256,
             fileSizeBytes: storedRef.sizeBytes,
             quarantined: true,
-            scanStatus: 'SCAN_FAILED',
-            processingState: 'PENDING_SCAN',
-            readyForApproval: false,
-            scannerConfigured: malwareScanner.isConfigured(),
+            scanStatus: 'NOT_REQUIRED',
+            processingState: 'PENDING_APPROVAL',
+            readyForApproval: true,
+            scannerConfigured: false,
           },
         },
-        'PDF stored in private quarantine with scan failed/pending; Admin approval remains blocked until a clean ClamAV scan completes.',
-        202,
+        'PDF uploaded to private quarantine without malware scanning and queued for Admin approval.',
+        201,
       );
     } catch (err) {
       next(err);
