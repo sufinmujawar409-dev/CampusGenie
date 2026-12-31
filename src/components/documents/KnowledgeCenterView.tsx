@@ -274,6 +274,13 @@ export function KnowledgeCenterView({
     }
     setSyllabusReviewBusy(true);
     try {
+      // Persist any edits still present in the review form before publishing.
+      if (syllabusEditDraft) {
+        await apiClient.patch(
+          `/documents/syllabus-versions/${encodeURIComponent(syllabusReview.version.id)}`,
+          { semester: syllabusEditDraft },
+        );
+      }
       const result = await apiClient.post<{
         subjectCount: number;
         indexingWarning: string | null;
