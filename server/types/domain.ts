@@ -187,6 +187,7 @@ export type DocumentSourceType = 'PDF' | 'MANUAL';
 export type DocumentApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export type DocumentScanStatus =
+  | 'NOT_REQUIRED'
   | 'PENDING_SCAN'
   | 'SCANNING'
   | 'CLEAN'

@@ -329,7 +329,7 @@ export function AuthModal({
   const heading = isAuthenticated
     ? 'Active campus session'
     : tab === 'login'
-      ? 'Sign in to CampusGenie'
+      ? 'Sign in to Acadify AI'
       : tab === 'register'
         ? 'Create Student account'
         : tab === 'forgot'
@@ -368,7 +368,7 @@ export function AuthModal({
         <div className="mb-5 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-[11.5px] font-medium tracking-wide text-[#d4b062]">
-              CampusGenie
+              Acadify AI
             </p>
             <h2
               id="auth-modal-title"
@@ -428,7 +428,7 @@ export function AuthModal({
                 </span>
               </div>
               <p className="mt-2.5 text-[12px] leading-relaxed text-[#9ea8ba]">
-                Session authenticated by the CampusGenie server ({status}).
+                Session authenticated by the Acadify AI server ({status}).
               </p>
             </div>
 
@@ -878,7 +878,7 @@ export function AuthModal({
               className="cg-btn h-9.5 border border-white/22 bg-[#070b16]/75 px-3.5 text-[13.5px] font-medium text-white backdrop-blur-md hover:border-white/55 disabled:opacity-50"
             >
               <ArrowLeft className="h-4 w-4 shrink-0" />
-              <span>Back to CampusGenie</span>
+              <span>Back to Acadify AI</span>
             </button>
 
             {onOpenWorkspace && (

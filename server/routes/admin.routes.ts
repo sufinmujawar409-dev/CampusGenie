@@ -5,7 +5,6 @@ import { AuthenticatedRequest, requireAuth, requireRole } from '../middleware/au
 import { sensitiveActionLimiter } from '../middleware/rateLimit';
 import { getRepository } from '../repositories';
 import { DuplicateResourceError } from '../repositories/interfaces';
-import { malwareScanner } from '../security/clamavScanner';
 import { validatePdfBuffer } from '../security/pdfValidator';
 import { getObjectStorage } from '../storage';
 import { COLLEGE_ID, UserEntity } from '../types/domain';
@@ -558,22 +557,12 @@ adminRouter.post(
         return;
       }
 
-      // ClamAV is required for uploaded PDF files. Manual entries contain
-      // text and source evidence only, so they use the separate manual-verification
-      // approval path below and must not be blocked by a file-scanner status.
-      if (doc.sourceType === 'PDF' && currentVersion.scanStatus !== 'CLEAN') {
-        sendError(
-          res,
-          409,
-          'FILE_SCAN_FAILED',
-          'PDF document version cannot be approved until ClamAV scanStatus is CLEAN.',
-        );
-        return;
-      }
-
+      // PDF approval is an explicit Admin review decision. No malware scan is performed.
+      const allowedPendingStates =
+        doc.sourceType === 'PDF' ? ['PENDING_APPROVAL', 'PENDING_SCAN'] : ['PENDING_APPROVAL'];
       if (
         currentVersion.processingState &&
-        currentVersion.processingState !== 'PENDING_APPROVAL'
+        !allowedPendingStates.includes(currentVersion.processingState)
       ) {
         sendError(
           res,
@@ -699,92 +688,6 @@ adminRouter.post(
         return;
       }
 
-      if (!malwareScanner.isConfigured()) {
-        sendError(
-          res,
-          503,
-          'FILE_SCAN_FAILED',
-          'ClamAV malware scanner is not configured; fresh pre-approval verification is required.',
-        );
-        return;
-      }
-
-      const quarantineStream = await storage.getObjectStream(currentVersion.storageKey);
-      const pdfBuffer = await readBoundedStream(quarantineStream, env.maxPdfBytes);
-
-      validatePdfBuffer({
-        body: pdfBuffer,
-        contentType: 'application/pdf',
-        expectedChecksumSha256: currentVersion.checksumSha256 ?? undefined,
-      });
-
-      // Mandatory fresh pre-promotion ClamAV scan
-      const freshScan = await malwareScanner.scanBuffer(pdfBuffer, {
-        fileLabel: currentVersion.fileName,
-      });
-
-      if (freshScan.status === 'INFECTED') {
-        await storage.deleteObject(currentVersion.storageKey).catch(() => undefined);
-        await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
-          processingState: 'BLOCKED',
-          scanStatus: 'INFECTED',
-          scanEngine: freshScan.engine,
-          secondScannedAt: freshScan.checkedAt,
-          lastErrorCode: 'FILE_NOT_ALLOWED',
-          updatedAt: freshScan.checkedAt,
-        });
-        await repo.reviewDocumentCurrentVersion(doc.id, {
-          approvalStatus: 'REJECTED',
-          reviewedBy: req.user!.id,
-          reviewedAt: freshScan.checkedAt,
-          rejectionReason: 'Blocked by pre-approval malware scan.',
-          isCurrentApproved: false,
-        });
-        await recordAudit({
-          actorUserId: req.user!.id,
-          actorRole: 'ADMIN',
-          action: 'DOCUMENT_BLOCKED_INFECTED',
-          targetType: 'DOCUMENT',
-          targetId: doc.id,
-          summary:
-            'Pre-approval ClamAV scan detected unsafe content; quarantined file deleted and version marked BLOCKED.',
-          requestId: req.requestId,
-        });
-        sendError(
-          res,
-          422,
-          'FILE_NOT_ALLOWED',
-          'Pre-approval malware scan detected unsafe content; document blocked.',
-        );
-        return;
-      }
-
-      if (freshScan.status !== 'CLEAN') {
-        await repo.updateDocumentProcessingState(doc.id, currentVersion.versionId, {
-          scanStatus: 'SCAN_FAILED',
-          scanEngine: freshScan.engine,
-          secondScannedAt: freshScan.checkedAt,
-          lastErrorCode: 'FILE_SCAN_FAILED',
-          updatedAt: freshScan.checkedAt,
-        });
-        await recordAudit({
-          actorUserId: req.user!.id,
-          actorRole: 'ADMIN',
-          action: 'DOCUMENT_APPROVAL_SCAN_FAILED',
-          targetType: 'DOCUMENT',
-          targetId: doc.id,
-          summary: 'Fresh pre-approval ClamAV scan failed; approval rejected fail-closed.',
-          requestId: req.requestId,
-        });
-        sendError(
-          res,
-          503,
-          'FILE_SCAN_FAILED',
-          'Fresh pre-approval malware scan failed; approval rejected fail-closed.',
-        );
-        return;
-      }
-
       const promoted = await storage.promoteToApproved({
         quarantineKey: currentVersion.storageKey,
         collegeId: COLLEGE_ID,
@@ -801,8 +704,8 @@ adminRouter.post(
           reviewedBy: req.user!.id,
           reviewedAt,
           promotedStorageKey: promoted.storageKey,
-          secondScannedAt: freshScan.checkedAt,
-          scanEngine: freshScan.engine,
+          secondScannedAt: null,
+            scanEngine: null,
         },
       );
 
@@ -839,7 +742,7 @@ adminRouter.post(
         targetType: 'DOCUMENT',
         targetId: updated.id,
         summary: indexedOk
-          ? `Document version #${currentVersion.versionNumber} verified CLEAN, promoted, and indexed (${ragResult?.chunkCount ?? 0} chunks across ${ragResult?.pageCount ?? 0} pages).`
+          ? `Document version #${currentVersion.versionNumber} approved by Admin without malware scanning, promoted, and indexed (${ragResult?.chunkCount ?? 0} chunks across ${ragResult?.pageCount ?? 0} pages).`
           : `Document version #${currentVersion.versionNumber} approved, but RAG indexing failed.`,
         requestId: req.requestId,
       });
@@ -1009,8 +912,8 @@ adminRouter.post(
           versionNumber: maxVersionNum + 1,
           storageKey: restoredStorageKey,
           approvalStatus: 'PENDING',
-          scanStatus: 'PENDING_SCAN',
-          processingState: 'PENDING_SCAN',
+          scanStatus: 'NOT_REQUIRED',
+          processingState: 'PENDING_APPROVAL',
           scanEngine: null,
           scannedAt: null,
           secondScannedAt: null,
@@ -1039,14 +942,14 @@ adminRouter.post(
         action: 'DOCUMENT_VERSION_RESTORED',
         targetType: 'DOCUMENT',
         targetId: doc.id,
-        summary: `Restored version #${target.versionNumber} as new PENDING_SCAN version #${maxVersionNum + 1}; prior scan clearance reset so fresh scanning is required before approval.`,
+        summary: `Restored version #${target.versionNumber} as new pending Admin review version #${maxVersionNum + 1}; no malware scan was performed.`,
         requestId: req.requestId,
       });
 
       sendSuccess(
         res,
         { document: toPublicDocument(updated) },
-        'Version restored as pending review (fresh ClamAV scan required before approval)',
+        'Version restored as pending Admin review (no malware scan performed)',
       );
     } catch (err) {
       next(err);

@@ -190,7 +190,7 @@ export function Sidebar({
                 onSelectView('landing');
                 onClose();
               }}
-              title="Back to CampusGenie overview"
+              title="Back to Acadify AI overview"
               className="flex min-w-0 items-center gap-2.5 rounded-[6px] py-0.5 text-left transition-opacity hover:opacity-90"
             >
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-[7px] border border-white/20 bg-[linear-gradient(135deg,#1d2330_0%,#0b0e15_100%)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]">
@@ -207,7 +207,7 @@ export function Sidebar({
                 </svg>
               </span>
               <span className="font-display truncate text-[18.5px] font-semibold leading-none tracking-[-0.025em] text-[var(--nav-ink)]">
-                CampusGenie
+                Acadify AI
               </span>
             </button>
             <button

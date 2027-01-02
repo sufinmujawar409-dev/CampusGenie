@@ -15,7 +15,7 @@ const SYSTEM_PROMPT_PATH = path.resolve(
 let cachedPrompt: string | null = null;
 
 /**
- * Loads the authoritative CampusGenie v2.0 system prompt strictly on the server.
+ * Loads the authoritative Acadify AI v2.0 system prompt strictly on the server.
  * Never expose this string in API responses, logs, or audit entries.
  */
 export function getAuthoritativeSystemPrompt(): string {

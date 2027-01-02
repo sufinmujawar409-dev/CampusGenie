@@ -337,7 +337,7 @@ export function TeacherDashboard({
       setEvtDate('');
       setEvtVenue('');
       setEvtOrganizer('');
-      onNotify('Event draft saved to CampusGenie backend.');
+      onNotify('Event draft saved to Acadify AI backend.');
     } catch (err) {
       onNotify(err instanceof ApiError ? err.message : 'Unable to save event draft.');
     } finally {
@@ -473,7 +473,7 @@ export function TeacherDashboard({
             {draftEventCount}
           </p>
           <p className="mt-1 text-xs text-[var(--muted)]">
-            {isLiveTeacher ? 'Stored in CampusGenie events' : 'Draft preview slots'}
+            {isLiveTeacher ? 'Stored in Acadify AI events' : 'Draft preview slots'}
           </p>
         </div>
 

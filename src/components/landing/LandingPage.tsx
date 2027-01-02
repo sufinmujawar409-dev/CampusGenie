@@ -92,12 +92,12 @@ const GOVERNANCE_RULES = [
 
 const FAQS = [
   {
-    question: 'Who is CampusGenie designed for?',
+    question: 'Who is Acadify AI designed for?',
     answer:
-      'CampusGenie serves students, teachers, and administrators at KLE College of BCA, Gokak—giving students cited academic clarity while keeping faculty document submission and admin governance strictly separated.',
+      'Acadify AI serves students, teachers, and administrators at KLE College of BCA, Gokak—giving students cited academic clarity while keeping faculty document submission and admin governance strictly separated.',
   },
   {
-    question: 'How does CampusGenie avoid fabricated college policies or dates?',
+    question: 'How does Acadify AI avoid fabricated college policies or dates?',
     answer:
       'Answers stay strictly inside campus boundaries and rely on reviewed institutional sources. When a rule, deadline, or event is absent from approved documents, the assistant explicitly states that it is unavailable rather than guessing.',
   },
@@ -109,7 +109,7 @@ const FAQS = [
   {
     question: 'What runs in the interactive Workspace right now?',
     answer:
-      'Clicking Open CampusGenie enters the local workspace preview where you can test chat conversations, citation inspection, the 7-day study planner, notes, document checks, and role previews stored locally in your browser. Live authentication will bind in the upcoming stage.',
+      'Clicking Open Acadify AI enters the local workspace preview where you can test chat conversations, citation inspection, the 7-day study planner, notes, document checks, and role previews stored locally in your browser. Live authentication will bind in the upcoming stage.',
   },
 ] as const;
 
@@ -181,7 +181,7 @@ export function LandingPage({
                 </svg>
               </span>
               <span className="font-display whitespace-nowrap text-[18px] font-semibold tracking-[-0.025em]">
-                CampusGenie
+                Acadify AI
               </span>
             </a>
 
@@ -299,7 +299,7 @@ export function LandingPage({
                   }}
                   className="cg-btn h-12 w-full border border-white bg-[linear-gradient(180deg,#ffffff_0%,#e7eaf1_52%,#ced4df_100%)] px-4 text-[15px] font-semibold text-[#0d1017]"
                 >
-                  Open CampusGenie
+                  Open Acadify AI
                 </button>
                 {authenticatedUser && onSignOut ? (
                   <button
@@ -377,7 +377,7 @@ export function LandingPage({
                   onClick={onOpenWorkspace}
                   className="cg-btn h-11.5 border border-white bg-[linear-gradient(180deg,#ffffff_0%,#e8ebf2_52%,#ced4e0_100%)] px-6 text-[14.5px] font-semibold text-[#0d1017] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_0_24px_rgba(200,218,255,0.16)] hover:bg-[linear-gradient(180deg,#ffffff_0%,#f4f7ff_44%,#d8e1f4_100%)]"
                 >
-                  <span>Open CampusGenie</span>
+                  <span>Open Acadify AI</span>
                   <ArrowRight className="h-4 w-4 shrink-0" />
                 </button>
                 <button
@@ -612,7 +612,7 @@ export function LandingPage({
           <div className="mx-auto flex max-w-[1360px] flex-col justify-between gap-6 px-4 py-10 sm:px-8 md:flex-row md:items-center lg:px-12">
             <div>
               <div className="font-display text-[17px] font-semibold tracking-[-0.02em] text-white">
-                CampusGenie
+                Acadify AI
               </div>
               <p className="mt-1 text-[13px] text-[#9ea8ba]">
                 Your College. Your Knowledge. Your AI Genie. · KLE College of BCA, Gokak
